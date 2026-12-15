@@ -1,38 +1,33 @@
 'use client';
-import { useEffect, useState } from 'react';
 import styles from './style.module.scss';
-import emitter from '@/lib/mitt';
+import { useAppSelector } from '@/store';
+import { selectChatState } from '@/store/modules/chat';
 
-const PostingBox = () => {
-  const [isStreaming, setIsStreaming] = useState(true);
-  useEffect(() => {
-    const quitStreaming = () => {
-      setIsStreaming(false);
-    };
-    emitter.on('quit-streaming', quitStreaming);
-    return () => {
-      emitter.off('quit-streaming', quitStreaming);
-    };
-  }, []);
+interface PostingBoxProps {
+  chatId: string;
+}
 
-  useEffect(() => {
-    const restartStreaming = () => {
-      setIsStreaming(true);
-    };
-    emitter.on('start-streaming', restartStreaming);
-    return () => {
-      emitter.off('start-streaming', restartStreaming);
-    };
-  }, []);
+const PostingBox = ({ chatId }: PostingBoxProps) => {
+  const requestStatus = useAppSelector((state) => selectChatState(state, chatId).requestStatus);
+
+  const isThinking = requestStatus === 'submitted' || requestStatus === 'retrying';
+  const isReplying = requestStatus === 'streaming';
+  const showLoading = isThinking || isReplying;
+
+  const loadingText = isThinking
+    ? 'AI 思考中…'
+    : isReplying
+      ? 'AI 回复中…'
+      : '内容正在生成中...';
 
   return (
     <div className={styles['posting-box']}>
-      {isStreaming && (
+      {showLoading && (
         <>
           <div className={styles['icon']}>
             <i className="iconfont icon-aixiezuo" style={{ color: '#ff' }}></i>
           </div>
-          <span>内容正在生成中...</span>
+          <span>{loadingText}</span>
         </>
       )}
     </div>

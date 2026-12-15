@@ -10,6 +10,10 @@
 !.yarn/releases
 !.yarn/versions
 
+# ai 插件
+/.trellis
+/.agents
+
 # testing
 /coverage
 
@@ -72,3 +76,15 @@ next-env.d.ts
 # local editor metadata that can contain machine-specific paths or private prompts
 .idea/
 *.code-workspace
+
+# generated prisma client
+/src/generated/
+
+# local migration checkpoints & quarantine reports
+.migration-checkpoints/
+
+
+/openspec
+/trellis
+
+.neon

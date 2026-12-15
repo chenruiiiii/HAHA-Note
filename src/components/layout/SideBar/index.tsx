@@ -6,6 +6,7 @@ import { usePathname } from 'next/navigation';
 import logo from '@/assets/images/logo.png';
 import { useGetRepositoryListQuery } from '@/store/modules/repository';
 import { Repository } from '../Start/types/list';
+import { FundProjectionScreenOutlined } from '@ant-design/icons';
 
 type MenuItem = Required<MenuProps>['items'][number];
 
@@ -44,14 +45,16 @@ const ITEMS_UP: MenuItem[] = [
     '/stroll',
     <i className="iconfont icon-guangguang1" style={{ color: '#FF3A0C' }}></i>
   ),
+  getItem(
+    <Link href="/performance">性能检测</Link>,
+    '/performance',
+    <FundProjectionScreenOutlined style={{ color: '#2563EB' }} />
+  ),
 ];
 
 const handleRepoItems = (repoList: Repository[] = []) => {
   return repoList.map((repo) =>
-    getItem(
-      <Link href={`/repo-detail/${repo._id}/home`}>{repo.title}</Link>,
-      repo._id
-    )
+    getItem(<Link href={`/repo-detail/${repo._id}/home`}>{repo.title}</Link>, repo._id)
   );
 };
 

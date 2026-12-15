@@ -1,8 +1,10 @@
-import { createDeepSeek } from '@ai-sdk/deepseek';
 import { generateText } from 'ai';
-import clientPromise from '@/lib/mongodb';
 import { DocumentDetail } from '@/models/docs';
 import { NextResponse } from 'next/server';
+import { isPrismaBackend } from '@/server/auth/backend';
+import { upsertDocsDetailForRequest, type DocsDetailBody } from '@/server/http/document-upsert';
+import { getSummaryModel } from '@/lib/ai/provider';
+import { isProviderConfigurationError } from '@/lib/ai/provider-config';
 
 const DB_NAME = 'repository';
 const COLLECTION_NAME = 'docs_detail';
@@ -39,9 +41,8 @@ async function generateDocumentSummary(title: string, contentHtml: string) {
   const truncatedContent = plainText.slice(0, 6000);
 
   try {
-    const deepseek = createDeepSeek({ apiKey: process.env.DEEPSEEK_API_KEY });
     const result = await generateText({
-      model: deepseek('deepseek-chat'),
+      model: getSummaryModel(),
       prompt: [
         '请根据下面的文档内容生成一段中文总结。',
         '要求：',
@@ -55,7 +56,12 @@ async function generateDocumentSummary(title: string, contentHtml: string) {
     });
 
     return result.text.trim().slice(0, 180);
-  } catch {
+  } catch (error) {
+    if (isProviderConfigurationError(error)) {
+      throw error;
+    }
+
+    console.error('generate document summary failed', error);
     return truncatedContent.slice(0, 180);
   }
 }
@@ -97,6 +103,14 @@ export async function POST(
       });
     }
 
+    if (isPrismaBackend()) {
+      return upsertDocsDetailForRequest(request, docsId, { ...body, summary } as DocsDetailBody, {
+        create: '总结并创建成功',
+        save: '总结并保存成功',
+      });
+    }
+
+    const { default: clientPromise } = await import('@/lib/mongodb');
     const client = await clientPromise;
     const db = client.db(DB_NAME);
     const collection = db.collection<DocumentDetail>(COLLECTION_NAME);
@@ -149,6 +163,17 @@ export async function POST(
       message: '总结并保存成功',
     });
   } catch (error) {
+    if (isProviderConfigurationError(error)) {
+      return NextResponse.json(
+        {
+          code: 500,
+          data: null,
+          message: `AI 模型配置错误：${error.message}`,
+        },
+        { status: 500 }
+      );
+    }
+
     return NextResponse.json(
       {
         code: 500,

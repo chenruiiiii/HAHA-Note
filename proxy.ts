@@ -17,13 +17,21 @@ import {
 } from '@/lib/auth-token';
 import { NextRequest, NextResponse } from 'next/server';
 
-export async function proxy() {
-  // Auth is temporarily bypassed; keep authProxyWithLogin below for quick restore.
-  return NextResponse.next();
+const AI_MODELS_CACHE_CONTROL = 'public, max-age=60, stale-while-revalidate=300';
+
+export async function proxy(request: NextRequest) {
+  const response = await authProxyWithLogin(request);
+
+  if (request.nextUrl.pathname === '/api/ai-models' && response.status === 200) {
+    response.headers.set('Cache-Control', AI_MODELS_CACHE_CONTROL);
+  }
+
+  return response;
 }
 
 export async function authProxyWithLogin(request: NextRequest) {
   const { pathname, search } = request.nextUrl;
+  const isPrismaBackend = process.env.DATA_BACKEND === 'prisma';
 
   if (shouldBypassAuth(pathname) || isPublicAuthPath(pathname)) {
     return NextResponse.next();
@@ -33,7 +41,7 @@ export async function authProxyWithLogin(request: NextRequest) {
   const accessResult = await verifyAccessToken(accessToken);
 
   if (accessResult.valid && accessResult.payload) {
-    if (!shouldRefreshAccessToken(accessResult.payload.exp)) {
+    if (isPrismaBackend || !shouldRefreshAccessToken(accessResult.payload.exp)) {
       return NextResponse.next();
     }
 
@@ -45,9 +53,17 @@ export async function authProxyWithLogin(request: NextRequest) {
     return NextResponse.next();
   }
 
-  const refreshedResponse = await tryRefreshSession(request);
-  if (refreshedResponse) {
-    return refreshedResponse;
+  if (isPrismaBackend) {
+    // Prisma refresh token 是不透明随机串，只能由 Node Route Handler
+    // 调用数据库完成轮换；proxy 不能生成未入库的新 token。
+    if (request.cookies.get(REFRESH_TOKEN_COOKIE_NAME)?.value) {
+      return NextResponse.next();
+    }
+  } else {
+    const refreshedResponse = await tryRefreshSession(request);
+    if (refreshedResponse) {
+      return refreshedResponse;
+    }
   }
 
   const loginUrl = new URL(LOGIN_ROUTE, request.url);
@@ -65,13 +81,19 @@ export const config = {
 
 async function tryRefreshSession(request: NextRequest) {
   const refreshToken = request.cookies.get(REFRESH_TOKEN_COOKIE_NAME)?.value;
+
+  if (!refreshToken) {
+    return null;
+  }
+
   const refreshResult = await verifyRefreshToken(refreshToken);
 
-  if (!refreshResult.valid || !refreshResult.payload) {
+  if (!refreshResult.valid || !refreshResult.payload?.userId) {
     return null;
   }
 
   const authUser = {
+    userId: refreshResult.payload.userId,
     username: refreshResult.payload.username,
     role: refreshResult.payload.role,
     nickname: refreshResult.payload.nickname,
@@ -80,19 +102,22 @@ async function tryRefreshSession(request: NextRequest) {
     createAccessToken(authUser),
     createRefreshToken(authUser),
   ]);
-  const response = NextResponse.next();
 
+  const response = NextResponse.next();
+  setAuthCookies(response, nextAccessToken, nextRefreshToken);
+  return response;
+}
+
+function setAuthCookies(response: NextResponse, accessToken: string, refreshToken: string) {
   response.cookies.set({
     name: ACCESS_TOKEN_COOKIE_NAME,
-    value: nextAccessToken,
+    value: accessToken,
     ...getAccessTokenCookieOptions(),
   });
 
   response.cookies.set({
     name: REFRESH_TOKEN_COOKIE_NAME,
-    value: nextRefreshToken,
+    value: refreshToken,
     ...getRefreshTokenCookieOptions(),
   });
-
-  return response;
 }
