@@ -25,6 +25,7 @@ interface UseAIChatStreamProps {
 
 const MAX_AUTO_RETRY = 2;
 const RETRY_DELAY_MS = 1200;
+const CHAT_UI_THROTTLE_MS = 50;
 
 function now() {
   return typeof performance !== 'undefined' && performance.now ? performance.now() : Date.now();
@@ -196,6 +197,7 @@ export function useAIChatStream({ chatId, onPersisted }: UseAIChatStreamProps) {
   const { messages, status, error, sendMessage, setMessages, regenerate, stop, clearError } =
     useChat({
       id: chatId,
+      experimental_throttle: CHAT_UI_THROTTLE_MS,
       transport: new DefaultChatTransport({
         api: '/api/chat-detail',
         fetch: transportFetch,
