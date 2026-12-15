@@ -4,71 +4,32 @@ import { useRouter, useSearchParams } from 'next/navigation';
 import InnerHeader from './components/InnerHeader';
 import './style.scss';
 import { type UIMessage } from 'ai';
-import MDEditor from '@uiw/react-md-editor';
 import HALoading from '@/components/common/HALoading';
 import emitter from '@/lib/mitt';
 import ChatBottom from '../AIWritingHome/components/ChatBottom';
 import { useHaChat } from '@/hooks/common/useHaChat';
 import { checkDuplicate } from '@/hooks/common/useOneRequest';
 import PostingBox from './components/PostingBox';
-import { formatMessageTime } from '@/utils/timeFormatter';
 import { infoMessage } from '@/utils/message_reminder';
-import { CopyOutlined } from '@ant-design/icons';
-import { Tooltip } from 'antd';
-import type { AiMissionDetail, AiMissionPart } from '@/models/ai-mission';
+import type { AiMissionDetail } from '@/models/ai-mission';
 import http from '@/lib/http';
 import type { ResponseData } from '@/types/response';
 import { useAIChatStream } from '@/hooks/common/useAIChatStream';
 import { mergeChatMessagesForHydration } from '@/lib/ai/snapshot';
 import { invalidateChatMissionCache } from '@/lib/chat-mission-cache';
+import ChatMessageItem from './components/ChatMessageItem';
+import {
+  collectMessageTimes,
+  getMessageTime,
+  getRenderableBlocks,
+  type ChatDisplayMessage,
+  type RenderablePart,
+} from './message';
+import { createSingleRafScheduler } from '@/utils/singleRafScheduler';
 
 interface AiChatProps {
   id: string;
 }
-
-type RenderablePart = Partial<AiMissionPart> & {
-  type?: string;
-  text?: string;
-  markdown?: string;
-  content?: string;
-  image_url?: {
-    url?: string;
-    alt?: string;
-    width?: number;
-    height?: number;
-  } | null;
-  image?: {
-    url?: string;
-    alt?: string;
-    width?: number;
-    height?: number;
-  } | null;
-  url?: string;
-  src?: string;
-  alt?: string;
-  [key: string]: unknown;
-};
-
-type RenderBlock =
-  | {
-      type: 'text';
-      content: string;
-    }
-  | {
-      type: 'markdown';
-      content: string;
-    }
-  | {
-      type: 'image_url';
-      part: RenderablePart;
-    };
-
-// 展示层扩展字段：服务端持久化的 createdAt（ISO 字符串/时间戳）或
-// 客户端发送时注入的 metadata.sentAt（毫秒时间戳），用于消息时间展示。
-type ChatDisplayMessage = UIMessage & {
-  createdAt?: string | number;
-  metadata?: { sentAt?: number } | Record<string, unknown>;
-};
 
 const DEFAULT_CONVERSATION_TITLES = new Set(['新对话', '新建对话', '新建文档']);
 const TITLE_REFRESH_MAX_ATTEMPTS = 8;
@@ -104,34 +65,17 @@ const AiChat = ({ id: _id }: AiChatProps) => {
   });
 
   // 消息展示时间兜底：流式回复等无确定时间来源的消息，记录首次出现在界面时的时间
-  const [messageTimes, setMessageTimes] = useState<Record<string, number>>({});
-  const [observedMessages, setObservedMessages] = useState(messages);
+  const messageIdsKey = JSON.stringify(messages.map((message) => message.id));
+  const [messageTimes, setMessageTimes] = useState<Record<string, number>>(() =>
+    collectMessageTimes(messages as ChatDisplayMessage[], {})
+  );
+  const [observedMessageIdsKey, setObservedMessageIdsKey] = useState(messageIdsKey);
 
   // 渲染期间派生并回填首次观察时间（React 推荐的 adjusting-state-during-render 模式）：
-  // 新出现的、没有确定时间来源的消息（如流式中的 AI 回复）用首次渲染时刻兜底
-  if (observedMessages !== messages) {
-    setObservedMessages(messages);
-    setMessageTimes((prev) => {
-      let changed = false;
-      const next = { ...prev };
-
-      messages.forEach((message) => {
-        if (message.id in next) {
-          return;
-        }
-
-        const displayMessage = message as ChatDisplayMessage;
-        const sentAt = (displayMessage.metadata as { sentAt?: number } | undefined)?.sentAt;
-        if (typeof sentAt === 'number' || displayMessage.createdAt != null) {
-          return;
-        }
-
-        next[message.id] = Date.now();
-        changed = true;
-      });
-
-      return changed ? next : prev;
-    });
+  // 只有消息 ID 集合变化时才记录时间；普通 token 增量不会触发额外渲染。
+  if (observedMessageIdsKey !== messageIdsKey) {
+    setObservedMessageIdsKey(messageIdsKey);
+    setMessageTimes((prev) => collectMessageTimes(messages as ChatDisplayMessage[], prev));
   }
 
   const loadChatDetail = useCallback(
@@ -238,75 +182,6 @@ const AiChat = ({ id: _id }: AiChatProps) => {
     };
   }, []);
 
-  // 处理具体内容显示
-  const getImageMeta = useCallback((part: RenderablePart) => {
-    const payload = part?.image_url ?? part?.image ?? {};
-    const url = payload?.url ?? part?.url ?? part?.src;
-
-    if (typeof url !== 'string' || !url) {
-      return null;
-    }
-
-    return {
-      url,
-      alt:
-        typeof payload?.alt === 'string'
-          ? payload.alt
-          : typeof part?.alt === 'string'
-            ? part.alt
-            : 'image',
-    };
-  }, []);
-
-  const getTextContent = useCallback((part: RenderablePart) => {
-    if (typeof part?.text === 'string') {
-      return part.text;
-    }
-
-    if (typeof part?.markdown === 'string') {
-      return part.markdown;
-    }
-
-    if (typeof part?.content === 'string') {
-      return part.content;
-    }
-
-    return '';
-  }, []);
-
-  // 归一化消息展示时间：客户端发送注入的 sentAt > 服务端持久化 createdAt > 首次观察时间
-  const getMessageTime = useCallback(
-    (message: UIMessage): number => {
-      const displayMessage = message as ChatDisplayMessage;
-      const sentAt = (displayMessage.metadata as { sentAt?: number } | undefined)?.sentAt;
-
-      if (typeof sentAt === 'number' && Number.isFinite(sentAt)) {
-        return sentAt;
-      }
-
-      if (displayMessage.createdAt != null) {
-        const parsed = new Date(displayMessage.createdAt).getTime();
-        if (Number.isFinite(parsed)) {
-          return parsed;
-        }
-      }
-
-      return messageTimes[message.id] ?? Date.now();
-    },
-    [messageTimes]
-  );
-
-  // 提取消息纯文本（用于复制）
-  const getMessagePlainText = useCallback(
-    (parts: Array<RenderablePart>): string =>
-      parts
-        .map((part) => getTextContent(part))
-        .filter((text) => text.trim() !== '')
-        .join('\n')
-        .trim(),
-    [getTextContent]
-  );
-
   // 复制消息内容到剪贴板（兼容不支持 Clipboard API 的环境）
   const handleCopy = useCallback(async (text: string) => {
     const content = text || '';
@@ -327,164 +202,37 @@ const AiChat = ({ id: _id }: AiChatProps) => {
     infoMessage('已复制到剪贴板');
   }, []);
 
-  const getRenderableBlocks = useCallback(
-    (parts: Array<RenderablePart>) => {
-      const blocks: RenderBlock[] = [];
+  const scrollSchedulerRef = useRef<ReturnType<typeof createSingleRafScheduler> | null>(null);
+  if (scrollSchedulerRef.current === null) {
+    scrollSchedulerRef.current = createSingleRafScheduler(() => {
+      if (chatRef.current) {
+        chatRef.current.scrollTop = chatRef.current.scrollHeight;
+      }
+    });
+  }
 
-      parts.forEach((part) => {
-        const rawType = typeof part?.type === 'string' ? String(part.type) : '';
-
-        if (
-          rawType === 'step-start' ||
-          rawType === 'step-finish' ||
-          rawType === 'start-step' ||
-          rawType === 'finish-step'
-        ) {
-          return;
-        }
-
-        if (rawType === 'image_url' || part?.image_url || part?.image) {
-          blocks.push({
-            type: 'image_url',
-            part,
-          });
-          return;
-        }
-
-        const content = getTextContent(part);
-
-        if (!content.trim()) {
-          return;
-        }
-
-        const blockType = rawType === 'markdown' ? 'markdown' : 'text';
-        const lastBlock = blocks[blocks.length - 1];
-
-        if (lastBlock && lastBlock.type === blockType) {
-          lastBlock.content += content;
-          return;
-        }
-
-        blocks.push({
-          type: blockType,
-          content,
-        });
-      });
-
-      return blocks;
-    },
-    [getTextContent]
-  );
-
-  const handleParts = useCallback(
-    (id: string, parts: Array<RenderablePart>, role: string, showPostingBox: boolean) => {
-      const blocks = getRenderableBlocks(parts);
-
-      return (
-        <>
-          {blocks.map((block, i) => {
-            switch (block.type) {
-              case 'text':
-                return (
-                  <div
-                    key={`${id}-${i}`}
-                    className="message-part"
-                    data-color-mode={role !== 'user' ? 'light' : undefined}
-                  >
-                    {showPostingBox && i === 0 && role !== 'user' && <PostingBox chatId={_id} />}
-                    {role === 'user' ? (
-                      <div className="message-text">{block.content}</div>
-                    ) : (
-                      <MDEditor.Markdown source={block.content} className="chat-markdown-preview" />
-                    )}
-                  </div>
-                );
-              case 'markdown':
-                return (
-                  <div key={`${id}-${i}`} className="message-part" data-color-mode="light">
-                    {showPostingBox && i === 0 && role !== 'user' && <PostingBox chatId={_id} />}
-                    <MDEditor.Markdown source={block.content} className="chat-markdown-preview" />
-                  </div>
-                );
-              case 'image_url': {
-                const imageMeta = getImageMeta(block.part);
-
-                if (!imageMeta) {
-                  return null;
-                }
-
-                return (
-                  <div key={`${id}-${i}`} className="message-part">
-                    {/* eslint-disable-next-line @next/next/no-img-element */}
-                    <img className="chat-image" src={imageMeta.url} alt={imageMeta.alt} />
-                  </div>
-                );
-              }
-              default:
-                return null;
-            }
-          })}
-        </>
-      );
-    },
-    [getImageMeta, getRenderableBlocks, _id]
-  );
-
-  // 处理信息展示为为用户还是ai类型
-  const handleContent = useCallback(
-    (
-      id: string,
-      role: string,
-      parts: Array<RenderablePart>,
-      showPostingBox: boolean,
-      time: number
-    ) => {
-      const plainText = getMessagePlainText(parts);
-
-      return (
-        <div className={[role === 'user' ? 'ask-box' : 'answer-box'].join('')} key={id}>
-          {handleParts(id, parts, role, showPostingBox)}
-          <div className={role === 'user' ? 'ask-meta' : 'answer-meta'}>
-            {plainText && (
-              <Tooltip title="复制" placement="top">
-                <button
-                  type="button"
-                  className="message-copy-btn"
-                  aria-label="复制"
-                  onClick={() => void handleCopy(plainText)}
-                >
-                  <CopyOutlined />
-                </button>
-              </Tooltip>
-            )}
-            <span className="message-time">{formatMessageTime(time)}</span>
-          </div>
-        </div>
-      );
-    },
-    [getMessagePlainText, handleCopy, handleParts]
-  );
-
-  // 处理页面滚动
-  const handleScroll = useCallback(() => {
-    if (chatRef.current) {
-      chatRef.current.scrollTop = chatRef.current.scrollHeight;
-    }
+  const scheduleScrollToBottom = useCallback(() => {
+    scrollSchedulerRef.current?.schedule();
   }, []);
+
+  useEffect(() => {
+    const scheduler = scrollSchedulerRef.current;
+    return () => scheduler?.cancel();
+  }, [_id]);
 
   // 流式过程自动滚动到底部（2.5.1）
   useEffect(() => {
     if (status === 'streaming') {
-      handleScroll();
+      scheduleScrollToBottom();
     }
-  }, [handleScroll, messages, status]);
+  }, [messages, scheduleScrollToBottom, status]);
 
   // 监听status
   useEffect(() => {
     // 再次变为submitted时，说明开始新的请求，新对话滚动到可视窗口最上方
     if (status == 'submitted') {
       emitter.emit('start-streaming', { chatId: _id });
-      handleScroll();
+      scheduleScrollToBottom();
     }
 
     // 再次变为ready时，流式传输结束
@@ -492,7 +240,7 @@ const AiChat = ({ id: _id }: AiChatProps) => {
       handlePostingClose(); // 关闭发送中按钮
       emitter.emit('quit-streaming', { chatId: _id }); // 发布事件通知posting-box组件停止流式展示
     }
-  }, [handlePostingClose, handleScroll, status, _id]);
+  }, [handlePostingClose, scheduleScrollToBottom, status, _id]);
 
   useEffect(() => {
     let cancelled = false;
@@ -593,17 +341,23 @@ const AiChat = ({ id: _id }: AiChatProps) => {
             </div>
           ) : (
             <>
-              {displayedMessages.map((message, index) =>
-                handleContent(
-                  message.id,
-                  message.role,
-                  (message.parts ?? []) as Array<RenderablePart>,
-                  isRequestActive &&
+              {displayedMessages.map((message, index) => (
+                <ChatMessageItem
+                  key={message.id}
+                  message={message as ChatDisplayMessage}
+                  chatId={_id}
+                  showPostingBox={
+                    isRequestActive &&
                     message.role === 'assistant' &&
-                    index === displayedMessages.length - 1,
-                  getMessageTime(message)
-                )
-              )}
+                    index === displayedMessages.length - 1
+                  }
+                  time={getMessageTime(
+                    message as ChatDisplayMessage,
+                    messageTimes[message.id] ?? Date.now()
+                  )}
+                  onCopy={handleCopy}
+                />
+              ))}
 
               {/* 等待 AI 首轮回复 / 回复过程中：独立 loading 气泡（最后一条是用户消息时） */}
               {isRequestActive &&
