@@ -3,10 +3,9 @@
 import styles from './style.module.scss';
 import HATipTapEditor from './components/HATipTapEditor';
 import { Button } from 'antd';
-import { useState } from 'react';
 
 const TapTipEditor = () => {
-  const [isDisabled, setIsDisabled] = useState(true);
+  const isDisabled = true;
   return (
     <div className={styles['tap-tip-editor']}>
       <HATipTapEditor />

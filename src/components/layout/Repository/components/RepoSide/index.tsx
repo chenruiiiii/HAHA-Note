@@ -6,6 +6,7 @@ import useRepoDetail from '@/hooks/layer/useRepoDetail';
 import { Skeleton, Tooltip } from 'antd';
 import styles from './style.module.scss';
 import { useParams } from 'next/navigation';
+import Image from 'next/image';
 import HABack from '@/components/common/HABack';
 import { useAppSelector } from '@/store';
 import { useRepoDetailContext } from '../../context';
@@ -53,7 +54,7 @@ const RepoSide = () => {
     <aside className={styles['repo-aside']}>
       <div className={styles['repo-header']}>
         <div className={styles['repo-header-main']}>
-          <img className={styles['repo-logo']} src={logoImg.src} alt="logo" />
+          <Image className={styles['repo-logo']} src={logoImg} alt="logo" width={14} height={14} />
           <div className={styles['repo-title-group']}>
             <HABack onClick={() => handleToHome(false)}>
               <div className={[styles['repo-owner']].join(' ')}>开始</div>

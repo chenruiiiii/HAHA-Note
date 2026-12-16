@@ -1,12 +1,6 @@
 'use client';
 
-import {
-  LikeOutlined,
-  EyeInvisibleOutlined,
-  MessageOutlined,
-  ReadOutlined,
-  StarOutlined,
-} from '@ant-design/icons';
+import { LikeOutlined, StarOutlined } from '@ant-design/icons';
 import HABack from '@/components/common/HABack';
 import { HAEditorPreview } from '@/components/common/HAEditor';
 import { useRouter } from 'next/navigation';

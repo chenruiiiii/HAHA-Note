@@ -1,8 +1,4 @@
-import {
-  LeftRecommendItemType,
-  RecommendDetailType,
-  RightRecommendItemType,
-} from './types/recommend';
+import { RecommendDetailType } from './types/recommend';
 
 const recommendDetails: RecommendDetailType[] = [
   {

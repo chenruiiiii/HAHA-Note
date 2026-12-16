@@ -168,14 +168,16 @@ const FileDetail = () => {
     repositoryIdRef.current = editorData.repository_id;
     authorRef.current = editorData.author;
     summaryRef.current = editorData.summary || '';
-    setSummary(editorData.summary || '');
-    setSummaryError('');
     docDirtyRef.current = false;
     hasFlushedDocRef.current = false;
     summaryDirtyRef.current = false;
     hasFlushedSummaryRef.current = false;
-    setIsSummaryDirty(false);
-    setSummaryExpanded(false);
+    queueMicrotask(() => {
+      setSummary(editorData.summary || '');
+      setSummaryError('');
+      setIsSummaryDirty(false);
+      setSummaryExpanded(false);
+    });
   }, [
     editorData.author,
     editorData.content_html,

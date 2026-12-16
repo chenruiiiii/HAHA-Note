@@ -85,7 +85,7 @@ export default async function PublicNotePage({ params }: PublicNotePageProps) {
         type="application/ld+json"
         dangerouslySetInnerHTML={{ __html: JSON.stringify(articleJsonLd) }}
       />
-      <PublicNoteContent id={id} initialDetail={detail} />
+      <PublicNoteContent initialDetail={detail} />
     </>
   );
 }

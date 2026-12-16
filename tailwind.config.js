@@ -1,5 +1,8 @@
-/** @type {import('tailwindcss').Config} */
-export default {
+import typography from '@tailwindcss/typography';
+import scrollbar from 'tailwind-scrollbar';
+import animate from 'tailwindcss-animate';
+
+const config = {
   // 开发模式
   mode: 'jit',
 
@@ -192,9 +195,9 @@ export default {
 
   // 插件
   plugins: [
-    require('@tailwindcss/typography'), // 用于 Markdown 样式
-    require('tailwind-scrollbar')({ nocompatible: true }),
-    require('tailwindcss-animate'), // 动画插件
+    typography, // 用于 Markdown 样式
+    scrollbar({ nocompatible: true }),
+    animate, // 动画插件
   ],
 
   // 暗黑模式
@@ -205,3 +208,5 @@ export default {
     hoverOnlyWhenSupported: true,
   },
 };
+
+export default config;
