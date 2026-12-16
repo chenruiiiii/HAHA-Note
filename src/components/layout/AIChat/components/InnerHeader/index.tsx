@@ -29,7 +29,7 @@ const InnerHeader = ({ title }: InnerHeaderProps) => {
       // 组件销毁前清除temp信息
       dispatch(setTempValueAction(''));
     };
-  }, []);
+  }, [dispatch]);
   return (
     <div className={[styles['inner-header'], 'f-sb'].join(' ')}>
       <div className="f-left">

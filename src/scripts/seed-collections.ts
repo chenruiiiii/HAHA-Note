@@ -1,13 +1,11 @@
-import { Collection } from '@/components/layout/Start/types/list';
 import clientPromise from '@/lib/mongodb';
+import { type AnyBulkWriteOperation } from 'mongodb';
 import { nanoid } from 'nanoid';
 import { z } from 'zod';
-// 导入接口
 
 const DB_NAME = 'user_activity';
 const COLLECTION_NAME = 'favorite_repos';
 
-// 设计 Schema
 const CollectionSchema = z.object({
   _id: z.string(),
   type: z.string(),
@@ -24,12 +22,13 @@ const CollectionSchema = z.object({
   ),
 });
 
+type SeedCollection = z.infer<typeof CollectionSchema>;
+
 export async function seedFavoriteCollections() {
   const client = await clientPromise;
   const db = client.db(DB_NAME);
-  const collection = db.collection<Collection>(COLLECTION_NAME);
+  const collection = db.collection<SeedCollection>(COLLECTION_NAME);
 
-  // 模拟 8 条收藏数据
   const favoriteData = Array.from({ length: 8 }).map((_, i) => ({
     _id: `COL_${nanoid(10)}`,
     type: i % 2 === 0 ? 'book' : 'resource',
@@ -44,14 +43,12 @@ export async function seedFavoriteCollections() {
     ],
   }));
 
-  // 校验数据
   const validatedData = CollectionSchema.array().parse(favoriteData);
-
-  const ops = validatedData.map((item) => ({
+  const ops: AnyBulkWriteOperation<SeedCollection>[] = validatedData.map((item) => ({
     updateOne: { filter: { _id: item._id }, update: { $set: item }, upsert: true },
   }));
 
-  const result = await collection.bulkWrite(ops as any);
+  const result = await collection.bulkWrite(ops);
   console.log(
     `✅ [${DB_NAME}] 收藏知识库同步成功：插入 ${result.upsertedCount} 条，更新 ${result.modifiedCount} 条`
   );

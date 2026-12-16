@@ -95,7 +95,9 @@ export default function useRepoDetail(repoId?: string) {
   }, [cachedRepoDetail, dispatch, repoId]);
 
   useEffect(() => {
-    void getRepoDetail();
+    queueMicrotask(() => {
+      void getRepoDetail();
+    });
   }, [getRepoDetail]);
 
   const handleToDetail = useCallback(

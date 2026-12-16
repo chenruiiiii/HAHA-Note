@@ -1,7 +1,7 @@
 import { DocumentDetail } from '@/models/docs';
 import { getDocsDetailData } from '@/services/docs-detail';
 import { AxiosError } from 'axios';
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 
 const createDraftDoc = (docsId: string, repositoryId = '', title = '新建文档'): DocumentDetail => ({
   _id: docsId,
@@ -25,18 +25,6 @@ export default function useDocsDetail(docsId?: string, repositoryId?: string, dr
     draftTitleRef.current = draftTitle;
   }, [draftTitle]);
 
-  useEffect(() => {
-    if (!isRepositoryMismatch || !draftTitle) return;
-
-    setData((currentData) => {
-      if (!currentData || currentData.title === draftTitle) return currentData;
-
-      return {
-        ...currentData,
-        title: draftTitle,
-      };
-    });
-  }, [draftTitle, isRepositoryMismatch]);
 
   const getDocsDetail = useCallback(async () => {
     if (!docsId) {
@@ -108,13 +96,23 @@ export default function useDocsDetail(docsId?: string, repositoryId?: string, dr
   }, [docsId, repositoryId]);
 
   useEffect(() => {
-    void getDocsDetail();
+    queueMicrotask(() => {
+      void getDocsDetail();
+    });
   }, [getDocsDetail]);
+
+  const displayedData = useMemo(() => {
+    if (!isRepositoryMismatch || !draftTitle || !data || data.title === draftTitle) {
+      return data;
+    }
+
+    return { ...data, title: draftTitle };
+  }, [data, draftTitle, isRepositoryMismatch]);
 
   return {
     isLoading,
     error,
-    data,
+    data: displayedData,
     isDraft,
     isRepositoryMismatch,
     getDocsDetail,

@@ -28,7 +28,13 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
   // 分页读取公开笔记；文档无可靠时间戳，故省略 lastmod。
   let cursor: string | undefined;
   while (entries.length < MAX_SITEMAP_NOTES) {
-    const items = await getPublicNoteList(SITEMAP_PAGE_SIZE, cursor);
+    let items;
+    try {
+      items = await getPublicNoteList(SITEMAP_PAGE_SIZE, cursor);
+    } catch {
+      // 派生 SEO 数据不阻断构建；数据库恢复后的下次构建会重新补全动态路由。
+      break;
+    }
     if (items.length === 0) {
       break;
     }

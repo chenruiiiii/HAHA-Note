@@ -1,7 +1,7 @@
 import HAEmpty from '@/components/common/HAEmpty';
-import { ReactNode } from 'react';
+import type { ReactNode } from 'react';
 
-export const handleEmpty = (data: Array<any>, node: ReactNode) => {
-  if (data.length === 0 || !data) return <HAEmpty />;
+export const handleEmpty = <T,>(data: readonly T[] | null | undefined, node: ReactNode) => {
+  if (!data?.length) return <HAEmpty />;
   return node;
 };

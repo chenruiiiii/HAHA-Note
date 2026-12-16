@@ -1,6 +1,6 @@
 import React from 'react';
 import './style.scss';
-import { Space, Tooltip } from 'antd';
+import { Tooltip } from 'antd';
 
 interface HACollectProps {
   isCollect: boolean;

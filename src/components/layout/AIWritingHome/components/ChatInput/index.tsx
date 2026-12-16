@@ -1,6 +1,8 @@
 'use client';
 import React, { ChangeEvent, KeyboardEvent, useEffect, useRef, useState } from 'react';
+import Image from 'next/image';
 import './style.scss';
+import avatar from '@/assets/images/avatar.png';
 import { Input, Dropdown, MenuProps, Space, Tooltip } from 'antd';
 import { CloseOutlined, DownOutlined, LoadingOutlined } from '@ant-design/icons';
 import { usePathname } from 'next/navigation';
@@ -354,7 +356,7 @@ const ChatInput = () => {
                 trigger={['click']}
               >
                 <Space>
-                  <img src="../../../../../assets/images/avatar.png" alt="" />
+                  <Image src={avatar} alt="" width={24} height={24} />
                   {currentModelLabel}
                   <DownOutlined />
                 </Space>

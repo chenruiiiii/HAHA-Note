@@ -127,16 +127,18 @@ const HAEditor = ({
   useEffect(() => {
     if (!editor) return;
     editor.commands.setContent(injectHeadingIds(initialContent), { emitUpdate: false });
-    setOutlineItems(getOutlineFromEditor(editor.getJSON()));
+    const nextOutline = getOutlineFromEditor(editor.getJSON());
+    queueMicrotask(() => setOutlineItems(nextOutline));
   }, [editor, initialContent]);
 
   useEffect(() => {
-    setTitle(initialTitle);
     titleRef.current = initialTitle;
+    queueMicrotask(() => setTitle(initialTitle));
   }, [initialTitle]);
 
   useEffect(() => {
-    setSaveStatusText(getInitialSaveStatusText(initialSavedAt));
+    const nextStatus = getInitialSaveStatusText(initialSavedAt);
+    queueMicrotask(() => setSaveStatusText(nextStatus));
   }, [initialSavedAt]);
 
   useEffect(() => {
@@ -158,7 +160,6 @@ const HAEditor = ({
       });
     }
 
-    setOutlineItems(getOutlineFromEditor(editor.getJSON()));
   }, [editor]);
 
   useEffect(() => {

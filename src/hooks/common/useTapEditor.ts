@@ -127,16 +127,18 @@ export default function useTipTapEditor() {
   // 9. 加载数据
   useEffect(() => {
     const saved = localStorage.getItem('final-note-data');
-    if (saved) {
-      try {
-        const data = JSON.parse(saved);
+    if (!saved) return;
+
+    try {
+      const data = JSON.parse(saved);
+      queueMicrotask(() => {
         setContent(data.content || '');
         setTasks(data.tasks || []);
         setTags(data.tags || []);
         setAttachments(data.attachments || []);
-      } catch (err) {
-        console.log('无保存数据');
-      }
+      });
+    } catch {
+      // Local data may have been written by an older incompatible version.
     }
   }, []);
 

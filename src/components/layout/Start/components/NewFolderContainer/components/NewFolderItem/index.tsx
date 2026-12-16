@@ -17,7 +17,6 @@ interface FolderItem {
 
 function NewFolderItem({ title, icon, color, description, type }: FolderItem) {
   const [isModalOpen, setIsModalOpen] = useState(false); // 控制新建文件模态框展示
-  const [_, setIsShow] = useState(false);
   const handleMenuClick = () => {
     setIsModalOpen(true);
   };

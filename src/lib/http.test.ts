@@ -30,6 +30,7 @@ vi.mock('axios', async (importOriginal) => {
 });
 
 const fetchMock = vi.fn();
+const assignMock = vi.fn();
 
 function jsonResponse(status: number) {
   return new Response('{}', {
@@ -40,6 +41,7 @@ function jsonResponse(status: number) {
 
 beforeEach(() => {
   fetchMock.mockReset();
+  assignMock.mockReset();
   axiosPostMock.mockReset().mockResolvedValue({ data: { code: 200 } });
   vi.stubGlobal('fetch', fetchMock);
   vi.stubGlobal('window', {
@@ -47,7 +49,7 @@ beforeEach(() => {
       origin: 'http://localhost:3000',
       pathname: '/ai-chat/123',
       search: '?from=test',
-      href: '',
+      assign: assignMock,
     },
   });
 });
@@ -88,8 +90,8 @@ describe('fetchWithAuth', () => {
     expect(response.status).toBe(401);
     expect(fetchMock).toHaveBeenCalledTimes(2);
     expect(axios.post).toHaveBeenCalledTimes(1);
-    expect(window.location.href).toBe(
-      `/login?redirect=${encodeURIComponent('/ai-chat/123?from=test')}`
+    expect(assignMock).toHaveBeenCalledWith(
+      `http://localhost:3000/login?redirect=${encodeURIComponent('/ai-chat/123?from=test')}`
     );
   });
 
@@ -101,6 +103,6 @@ describe('fetchWithAuth', () => {
     expect(response.status).toBe(401);
     expect(fetchMock).toHaveBeenCalledTimes(1);
     expect(axios.post).not.toHaveBeenCalled();
-    expect(window.location.href).toBe('');
+    expect(assignMock).not.toHaveBeenCalled();
   });
 });
