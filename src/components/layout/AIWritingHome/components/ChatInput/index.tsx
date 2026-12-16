@@ -7,7 +7,7 @@ import { usePathname } from 'next/navigation';
 import { errorMessage, infoMessage, warningMessage } from '@/utils/message_reminder';
 import { useHaChat } from '@/hooks/common/useHaChat';
 import { useAvailableModels } from '@/hooks/common/useAvailableModels';
-import { refreshAuthSession } from '@/lib/http';
+import { fetchWithAuth } from '@/lib/http';
 import type { ResponseData } from '@/types/response';
 
 interface QueuedMessage {
@@ -50,19 +50,11 @@ async function parseAttachment(file: File): Promise<ParsedAttachment> {
   const formData = new FormData();
   formData.append('file', file);
 
-  const request = () =>
-    fetch('/api/chat-attachments', {
-      method: 'POST',
-      body: formData,
-      credentials: 'include',
-    });
-
-  let response = await request();
-
-  if (response.status === 401) {
-    await refreshAuthSession();
-    response = await request();
-  }
+  const response = await fetchWithAuth('/api/chat-attachments', {
+    method: 'POST',
+    body: formData,
+    credentials: 'include',
+  });
 
   const payload = (await response.json().catch(() => null)) as
     | ResponseData<ParsedAttachment | null>

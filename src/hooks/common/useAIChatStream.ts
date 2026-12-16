@@ -11,7 +11,7 @@ import { useChat } from '@ai-sdk/react';
 import { DefaultChatTransport } from 'ai';
 import { useCallback, useEffect, useRef } from 'react';
 import { getBudget, rateMetric, trackPerformance } from '@/lib/performance';
-import { redirectToLogin, refreshAuthSession } from '@/lib/http';
+import { fetchWithAuth } from '@/lib/http';
 import {
   resolveErrorTransition,
   resolveReadyTransition,
@@ -143,37 +143,8 @@ function getFriendlyError(error: unknown): string {
   return '网络连接中断，请检查网络后重试';
 }
 
-// 聊天流走原生 fetch，不经 axios 拦截器：这里在 transport 层补齐 401 处理。
-// 401 时先静默刷新（与 axios 通道共享同一刷新请求），成功则自动重试一次；
-// 刷新失败说明登录态彻底失效，跳转登录页。
-let lastAuthRefreshAt = 0;
-
-const transportFetch: typeof fetch = async (input, init) => {
-  const response = await fetch(input, init);
-
-  if (response.status !== 401) {
-    return response;
-  }
-
-  const now = Date.now();
-
-  // 已刚刷新过又 401（重试仍失败）：登录态彻底失效，跳转登录
-  if (now - lastAuthRefreshAt < 60_000) {
-    redirectToLogin();
-    throw new Error('登录状态已失效，请重新登录');
-  }
-
-  lastAuthRefreshAt = now;
-
-  try {
-    await refreshAuthSession();
-  } catch {
-    redirectToLogin();
-    throw new Error('登录状态已失效，请重新登录');
-  }
-
-  return fetch(input, init);
-};
+// 聊天流与其他原生请求共享刷新、单次重试和登录跳转逻辑。
+const transportFetch: typeof fetch = (input, init) => fetchWithAuth(input, init);
 
 export function useAIChatStream({ chatId, onPersisted }: UseAIChatStreamProps) {
   const dispatch = useAppDispatch();

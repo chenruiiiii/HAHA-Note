@@ -1,5 +1,5 @@
 import { RepoDetailApiType, RepoDetailType } from '@/components/layout/Repository/types';
-import http from '@/lib/http';
+import http, { fetchWithAuth } from '@/lib/http';
 import { ResponseData } from '@/types/response';
 
 export const getRepoDetailData = async (repoId: string) => {
@@ -27,13 +27,17 @@ export const syncRepoCollectStatus = async (
   isCollect: boolean,
   options?: { keepalive?: boolean }
 ) => {
-  return await fetch(`/api/repo-detail/${repoId}`, {
-    method: 'POST',
-    headers: {
-      'Content-Type': 'application/json',
-      Accept: 'application/json',
+  return await fetchWithAuth(
+    `/api/repo-detail/${repoId}`,
+    {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Accept: 'application/json',
+      },
+      body: JSON.stringify({ isCollect }),
+      keepalive: options?.keepalive ?? false,
     },
-    body: JSON.stringify({ isCollect }),
-    keepalive: options?.keepalive ?? false,
-  }).then((res) => res.json() as Promise<ResponseData<RepoDetailApiType>>);
+    { redirectOnAuthFailure: !options?.keepalive }
+  ).then((res) => res.json() as Promise<ResponseData<RepoDetailApiType>>);
 };

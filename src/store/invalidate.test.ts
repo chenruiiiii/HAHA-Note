@@ -27,6 +27,10 @@ class RelativeRequest {
     this.method = init?.method ?? 'GET';
     this.signal = init?.signal ?? undefined;
   }
+
+  clone() {
+    return new RelativeRequest(this.url, { method: this.method, signal: this.signal });
+  }
 }
 
 // 只挂两个 API slice 的最小 store；dispatch 结构与 app store 兼容，故断言时收窄类型

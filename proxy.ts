@@ -15,6 +15,7 @@ import {
   verifyAccessToken,
   verifyRefreshToken,
 } from '@/lib/auth-token';
+import { findAuthSessionByRefreshToken } from '@/server/auth/session-service';
 import { NextRequest, NextResponse } from 'next/server';
 
 const AI_MODELS_CACHE_CONTROL = 'public, max-age=60, stale-while-revalidate=300';
@@ -54,10 +55,26 @@ export async function authProxyWithLogin(request: NextRequest) {
   }
 
   if (isPrismaBackend) {
-    // Prisma refresh token 是不透明随机串，只能由 Node Route Handler
-    // 调用数据库完成轮换；proxy 不能生成未入库的新 token。
-    if (request.cookies.get(REFRESH_TOKEN_COOKIE_NAME)?.value) {
-      return NextResponse.next();
+    const refreshToken = request.cookies.get(REFRESH_TOKEN_COOKIE_NAME)?.value;
+
+    if (refreshToken) {
+      try {
+        const user = await findAuthSessionByRefreshToken(refreshToken);
+
+        // session 已过期、撤销或用户被禁用时，不能仅凭 Cookie 存在就放行。
+        // 这里只补发 access token，不轮换 refresh token，避免与并发刷新互相失效。
+        if (user) {
+          const response = NextResponse.next();
+          response.cookies.set({
+            name: ACCESS_TOKEN_COOKIE_NAME,
+            value: await createAccessToken(user),
+            ...getAccessTokenCookieOptions(),
+          });
+          return response;
+        }
+      } catch (error) {
+        console.error('[auth proxy] failed to validate refresh session', error);
+      }
     }
   } else {
     const refreshedResponse = await tryRefreshSession(request);
