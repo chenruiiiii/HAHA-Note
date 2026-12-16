@@ -1,7 +1,9 @@
 # 04 · Demo 清理与工程质量门禁
 
 > 目标：让仓库“clone 下来就能跑绿”，并且用户可见界面不再出现半成品/mock。  
-> 参考：`ixartz/Next-js-Boilerplate`（CI / ESLint / Vitest / Playwright / Sentry 全链路）、`nextjs/saas-starter`、`cloudflare/security-audit-skill`。
+> 参考：`ixartz/Next-js-Boilerplate`（CI / ESLint / Vitest / Playwright / Sentry 全链路）、`nextjs/saas-starter`、`cloudflare/security-audit-skill`、`addyosmani/web-quality-skills`。
+>
+> 最终优先级与安全决策以 `05-grilling-decisions.md` 为准。
 
 ## 1. 现状扫描结果
 
@@ -101,30 +103,49 @@ on:
 jobs:
   quality:
     runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: haha_note_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres -d haha_note_test"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
+    env:
+      DATABASE_URL: postgresql://postgres:postgres@localhost:5432/haha_note_test?schema=public
     steps:
       - uses: actions/checkout@v4
       - uses: pnpm/action-setup@v4
         with:
-          version: 9
+          version: 10.18.3
       - uses: actions/setup-node@v4
         with:
           node-version: 20
           cache: pnpm
       - run: pnpm install --frozen-lockfile
+      - run: pnpm db:deploy
       - run: pnpm lint
       - run: pnpm typecheck
       - run: pnpm test
       - run: pnpm build
         env:
-          # 使用最小占位值或在 CI 中注入 secrets
-          DATABASE_URL: ${{ secrets.CI_DATABASE_URL }}
+          # Next.js 构建需要的非数据库配置；敏感值统一放 GitHub Secrets
+          DATABASE_URL: postgresql://postgres:postgres@localhost:5432/haha_note_test?schema=public
+          NEXTAUTH_SECRET: ${{ secrets.CI_NEXTAUTH_SECRET }}
+          NEXT_PUBLIC_APP_URL: http://localhost:3000
 ```
 
 补充建议：
 
 - 添加 `.github/pull_request_template.md`（变更说明、测试方式、截图、影响范围）
 - 添加 `CODEOWNERS`（可选）
-- 后续加 Playwright E2E job（见功能区 P2）
+- P1 增加第一条 Playwright 主旅程；P2 扩展完整 E2E 套件
 - 可选：`commitlint` + `husky` 规范提交信息
 
 ### 3.4 全局错误与空态
@@ -141,7 +162,11 @@ jobs:
 | 全局安全头 | `next.config.ts` 配置 `headers()`：CSP、X-Frame-Options、Referrer-Policy、Permissions-Policy；生产启用 HSTS |
 | 限流 | 登录、注册、找回密码、AI 对话、上传、性能上报 |
 | 输入校验 | 所有 API 使用 Zod；错误不返回堆栈 |
-| 环境变量 | 继续使用 `@neon/env` 统一校验；`.env.example` 保持完整 |
+| 环境变量 | 使用 `src/lib/env.ts` + Zod 统一校验；`.env.example` 保持完整 |
+| CSRF/同源 | Cookie 认证的非 GET 请求检查 `Origin`/`Host` 与自定义 CSRF header；webhook 使用独立签名 |
+| 会话实时校验 | access/refresh token 携带 `sessionId`，每次受保护请求校验 Session 和 User 当前状态 |
+| 可观测性 | 全链路 request id；结构化日志默认脱敏；Sentry scope 关联 request id；RUM 使用 `web-vitals` |
+| 性能可信度 | `<20` 探索性、`20–99` 低置信度、`100+` 可信；原始事件仅管理员诊断区可见 |
 | 健康检查 | `GET /api/health`：DB 连通、版本、uptime |
 | 异常监控 | Sentry 已有；补齐 `error.tsx` 上报、用户上下文（脱敏） |
 | 数据清理 | 性能事件 30 天清理；回收站 30 天清理 |
@@ -157,7 +182,7 @@ jobs:
 | `src/lib/mongodb.ts` | 去除 `any`，补类型 |
 | `src/scripts/seed-collections.ts` | 统一模块导入方式 |
 | `src/utils/empty.tsx` | 修复 lint |
-| `tailwind.config.js` | 修复 `require()` 与 ESM 混用 |
+| `tailwind.config.js` | 修复 `require()` 与 ESM 混用，并改为消费设计 token/CSS 变量 |
 | `app/error.tsx` / `app/not-found.tsx` / `app/loading.tsx` | 新增 |
 | `src/components/common/HAUploadFileModal/index.tsx` | 隐藏占位入口或接真实上传 |
 | `src/components/layout/PersonalCenter/index.tsx` | 删除入口/替换为真实设置页 |

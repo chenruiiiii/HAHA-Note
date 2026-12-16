@@ -1,7 +1,9 @@
 # 01 · UI 设计系统重构方案
 
-> 目标：消除“学生作业感”，建立统一、克制、有层次的设计系统。  
+> 目标：消除“学生作业感”，建立统一、克制、有层次的设计系统。
 > 参考：Notion（极简三栏）、Linear（侧栏层级）、Blinko（AI 笔记卡片）、Karakeep（统一 token）、shadcn/ui（语义化色彩）、Docmost（导航灰度图标）。
+>
+> 阶段：token、外壳、核心页面和 WCAG 基础属于 P0；暗色模式与逐页精修属于 P2。最终决策见 `05-grilling-decisions.md`。
 
 ## 1. 现状诊断
 
@@ -31,6 +33,8 @@
 
 涉及文件：
 
+- 新增 `src/design/tokens.ts`（唯一字面量来源）
+- 新增 `scripts/generate-design-tokens.ts`（从 TS token 生成 SCSS 变量）
 - `src/assets/styles/var.scss`
 - `src/assets/styles/global.scss`
 - `src/assets/styles/index.scss`
@@ -39,90 +43,95 @@
 
 改法：
 
-1. 在 `var.scss` 中定义唯一色板，并导出为 CSS 变量：
+1. 在 `src/design/tokens.ts` 中集中定义品牌色、灰阶、语义色、间距、圆角、字体、阴影和动效时长。除该文件外，业务组件、SCSS、Tailwind 配置和 Ant Design 主题都不得再手写品牌色字面量。
 
-```scss
-$primary: #e85d3d;
-$primary-hover: #d04a2c;
-$primary-bg: #fdf2ee;
-
-$gray-50:  #fafafa;
-$gray-100: #f5f5f5;
-$gray-200: #e5e5e5;
-$gray-300: #d4d4d4;
-$gray-400: #a3a3a3;
-$gray-500: #737373;
-$gray-600: #525252;
-$gray-700: #404040;
-$gray-800: #262626;
-$gray-900: #171717;
-
-$success: #22c55e;
-$warning: #f59e0b;
-$danger:  #ef4444;
+```ts
+export const colors = {
+  brand: {
+    primary: '#E85D3D',
+    hover: '#D04A2C',
+    soft: '#FDF2EE',
+  },
+  neutral: {
+    50: '#FAFAFA',
+    100: '#F5F5F5',
+    200: '#E5E5E5',
+    300: '#D4D4D4',
+    400: '#A3A3A3',
+    500: '#737373',
+    600: '#525252',
+    700: '#404040',
+    800: '#262626',
+    900: '#171717',
+  },
+  semantic: {
+    success: '#22C55E',
+    warning: '#F59E0B',
+    danger: '#EF4444',
+  },
+} as const;
 ```
 
-2. `global.scss` / `index.scss` 中把上述变量映射为 `:root` CSS 变量：
+2. `scripts/generate-design-tokens.ts` 从 token 生成 `src/assets/styles/_tokens.generated.scss`，由 `global.scss` 导入并映射为 `:root` CSS 变量。生成文件只允许由脚本更新，禁止手工编辑：
 
 ```css
 :root {
-  --primary: #e85d3d;
-  --primary-hover: #d04a2c;
-  --primary-bg: #fdf2ee;
-  --bg: #fafafa;
-  --surface: #ffffff;
-  --muted: #f5f5f5;
-  --border: #e5e5e5;
-  --text-primary: #171717;
-  --text-secondary: #737373;
-  --text-muted: #a3a3a3;
+  --color-brand-primary: #E85D3D;
+  --color-bg: #FAFAFA;
+  --color-surface: #FFFFFF;
+  --color-muted: #F5F5F5;
+  --color-border: #E5E5E5;
+  --color-text-primary: #171717;
+  --color-text-secondary: #737373;
+  --color-text-muted: #A3A3A3;
 }
 ```
 
-3. `tailwind.config.js` 删除现有自定义 `primary/success/...` 与重复的 `fontSize/spacing/borderRadius` 覆盖，改为桥接 CSS 变量：
+3. `tailwind.config.js` 删除现有自定义 `primary/success/...` 与重复的 `fontSize/spacing/borderRadius` 覆盖，只桥接 CSS 变量，不保存色值：
 
 ```js
 theme: {
   extend: {
     colors: {
-      primary: 'var(--primary)',
-      'primary-hover': 'var(--primary-hover)',
-      'primary-bg': 'var(--primary-bg)',
-      background: 'var(--bg)',
-      surface: 'var(--surface)',
-      muted: 'var(--muted)',
-      border: 'var(--border)',
-      'text-primary': 'var(--text-primary)',
-      'text-secondary': 'var(--text-secondary)',
+      primary: 'var(--color-brand-primary)',
+      'primary-hover': 'var(--color-brand-hover)',
+      'primary-soft': 'var(--color-brand-soft)',
+      background: 'var(--color-bg)',
+      surface: 'var(--color-surface)',
+      muted: 'var(--color-muted)',
+      border: 'var(--color-border)',
+      'text-primary': 'var(--color-text-primary)',
+      'text-secondary': 'var(--color-text-secondary)',
     },
   },
 }
 ```
 
-4. `theme_config.ts` 的 Antd token 与 CSS 变量保持一致：
+4. `theme_config.ts` 直接导入 `src/design/tokens.ts`，由同一份 token 生成 Ant Design `ThemeConfig`，不得再复制色值：
 
 ```ts
+import { colors, radius } from '@/design/tokens';
+
 const theme_config: ThemeConfig = {
   algorithm: theme.defaultAlgorithm, // 暗色模式阶段改为按状态切换
   token: {
-    colorPrimary: '#e85d3d',
-    colorInfo: '#e85d3d',
-    colorBgBase: '#ffffff',
-    colorTextBase: '#171717',
-    borderRadius: 8,
+    colorPrimary: colors.brand.primary,
+    colorInfo: colors.brand.primary,
+    colorBgBase: colors.neutral[50],
+    colorTextBase: colors.neutral[900],
+    borderRadius: radius.md,
   },
   components: {
     Menu: {
-      itemSelectedColor: 'var(--primary)',
-      itemSelectedBg: 'var(--primary-bg)',
-      itemBorderRadius: 8,
+      itemSelectedColor: colors.brand.primary,
+      itemSelectedBg: colors.brand.soft,
+      itemBorderRadius: radius.md,
     },
   },
 };
 ```
 
-验收：全仓库检索 `#ff5500`、`#1890ff`、`#FBC91A`、`#49CA72`、`#4E30DC`、`#FF3A0C`，仅允许出现在 `var.scss` 一处。
-
+验收：全仓库检索品牌色和灰阶字面量时，只允许出现在 `src/design/tokens.ts`；生成文件只能由脚本生成。CSS、Tailwind、Ant Design 必须全部从同一 token 源派生。
 ### 3.2 侧栏重设计
 
 涉及文件：
@@ -201,11 +210,13 @@ const theme_config: ThemeConfig = {
 
 | 文件 | 操作 |
 |------|------|
-| `src/assets/styles/var.scss` | 重写色彩/间距/圆角/阴影 token |
-| `src/assets/styles/global.scss` | 输出去重后的 CSS 变量，移除重复定义 |
+| `src/design/tokens.ts` | 新增唯一设计 token 字面量来源 |
+| `scripts/generate-design-tokens.ts` | 生成 SCSS 变量，避免 CSS 与 TS 双源维护 |
+| `src/assets/styles/var.scss` | 清理重复色彩/间距/圆角/阴影定义，改为消费生成变量 |
+| `src/assets/styles/global.scss` | 导入生成变量并输出 CSS 变量，移除重复定义 |
 | `src/assets/styles/index.scss` | 清理重复 reset 与历史遗留覆盖 |
-| `src/assets/styles/theme/theme_config.ts` | 对齐 token |
-| `tailwind.config.js` | 颜色改为 CSS 变量桥接，移除重复主题配置 |
+| `src/assets/styles/theme/theme_config.ts` | 从 `tokens.ts` 派生 Ant Design token |
+| `tailwind.config.js` | 颜色改为 CSS 变量桥接，不保存品牌色字面量 |
 | `src/components/layout/SideBar/index.tsx` | 受控选中、条件管理员入口、去内联色、修 key |
 | `src/components/layout/SideBar/style.scss` | 去阴影、边框化、底部用户区 |
 | `src/components/layout/Start/components/DocItem/` | 卡片化 |
@@ -216,7 +227,10 @@ const theme_config: ThemeConfig = {
 
 ## 5. 验收标准
 
-- [ ] 全仓库只保留一套品牌色与灰阶（无组件内硬编码色值）
+- [ ] 暖灰背景、白色内容纸面、低对比边框和珊瑚橙 `#E85D3D` 在核心页面一致生效
+- [ ] 主导航收敛为首页、知识库、AI 写作、收藏；搜索在顶栏；管理员入口独立
+- [ ] 键盘可操作、可见 focus、表单 label、语义标题、对比度和 reduced-motion 基础项通过
+- [ ] 全仓库只保留 `src/design/tokens.ts` 一处品牌色/灰阶字面量，其余层从 token 或 CSS 变量派生
 - [ ] 侧栏、首页、编辑器、登录页视觉风格统一
 - [ ] 路由切换侧栏高亮准确
 - [ ] 所有列表页有空状态与骨架屏

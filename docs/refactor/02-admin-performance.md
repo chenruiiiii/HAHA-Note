@@ -2,6 +2,8 @@
 
 > 目标：性能指标不再对普通用户公开展示，只保留管理员入口；面板从“调试仪表盘”收敛为“运维指标面板”。  
 > 参考：`addyosmani/web-quality-skills` 的 Core Web Vitals 阈值与审计方法；语雀/企业后台的权限分层与运维入口。
+>
+> 最终决策以 `05-grilling-decisions.md` 为准：性能数据只对管理员开放，客户端使用 `web-vitals`，指标必须显示样本可信度。
 
 ## 1. 现状问题
 
@@ -55,7 +57,7 @@ export async function requireAdmin(request: Request) {
 要求：
 
 - 错误响应体与项目现有 API 约定一致（`{ code, message, data }`）。
-- 为 `requireAdmin` 补充单元测试（管理员通过、普通用户 403、未登录 401）。
+- `requireAdmin` 必须以数据库当前 `role` 和 `enabled` 为准，不能只信旧 JWT；补单元测试覆盖管理员通过、普通用户 403、未登录 401 和降权后的旧 token。
 
 ### 3.2 API 鉴权
 
@@ -64,9 +66,9 @@ export async function requireAdmin(request: Request) {
 - `GET`：入口先调用 `requireAdmin(request)`，非管理员返回 403；其余逻辑不变。
 - `POST`：维持公开上报，但增加限流：
   - 按 IP hash 或 session 维度限流（例如每 IP 每分钟 60 条）；
-  - 复用项目已有的限流工具（若没有则封装一个内存/Redis 版本，生产建议 Neon Postgres 计数或 Upstash）。
+  - 使用 PostgreSQL 固定窗口限流：新增 `RateLimitBucket` 表，以 `key + windowStart` 唯一键原子 upsert 计数，并定时清理过期窗口；保留 `RateLimiter` 适配器接口，未来规模扩大时可替换为 Redis/Upstash。
   - 保留 8KB 请求体限制与 Zod schema 校验。
-  - 生产环境只接受 `NEXT_PUBLIC_RUM_SAMPLE_RATE` 采样后的数据（`src/lib/performance/track.ts` 已实现，检查默认 `.env` 配置）。
+  - 新增 `web-vitals` 依赖，统一采集 LCP、INP、CLS；生产环境按 `NEXT_PUBLIC_RUM_SAMPLE_RATE` 采样，并在事件中记录 release/environment。不得手写 PerformanceObserver 作为主采集方案。
 
 ### 3.3 路由迁移与 SSR 守卫
 
@@ -127,7 +129,7 @@ export default async function AdminPerformancePage() {
 **展示规范：**
 
 - 顶部指标卡：大数字 + 状态色（good / needs-improvement / poor，沿用现有 `RATING_COLOR` 语义）+ 小字阈值。
-- 样本量 < 100 时显示「样本不足，结果仅供参考」提示。
+- 样本量分级：`<20` 标为探索性，`20–99` 标为低置信度，`100+` 才标为可信；任何低样本值都不得表述为可靠。
 - 顶部显示查询时间范围与最后更新时间。
 - 保留按时间范围（24h / 7d / 30d）、路由、设备的筛选；`network`、`release` 移入「高级筛选」或折叠区。
 - **移除主视图的原始事件明细表**；如需排障，放入「调试数据」折叠面板，仅管理员可展开。
@@ -166,7 +168,9 @@ export default async function AdminPerformancePage() {
 | `src/components/layout/SideBar/index.tsx` | 按 `role === 'ADMIN'` 渲染入口 |
 | `src/components/layout/PerformanceDashboard/index.tsx` | 指标卡化、去原始表、可信度提示 |
 | `src/components/layout/PerformanceDashboard/style.module.scss` | 管理后台风格样式 |
-| `src/lib/performance/*` | 清理任务、限流配置 |
+| `src/lib/performance/*` | 清理任务、`web-vitals` 上报与采样配置 |
+| `src/server/rate-limit/*`、`prisma/schema.prisma` | PostgreSQL 固定窗口限流与清理任务 |
+| `package.json` | 新增 `web-vitals` 依赖 |
 | `docs/performance-monitor.md` | 同步更新管理员入口与运维说明 |
 
 ## 5. 验收标准

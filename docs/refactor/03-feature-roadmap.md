@@ -1,7 +1,8 @@
 # 03 · 对标语雀的功能补齐路线
 
-> 目标：明确“从 Demo 到可上线产品”还需要哪些功能，以及每项功能的实现方式。  
+> 目标：明确“从 Demo 到可上线产品”还需要哪些功能，以及每项功能的实现方式。
 > 对标：语雀（核心参照）、Notion、Outline、Docmost、Blinko、Karakeep、SiYuan。
+> 最终阶段与安全口径以 `05-grilling-decisions.md` 为准。
 
 ## 1. 现状能力盘点
 
@@ -28,21 +29,13 @@
 
 ## 2. 功能优先级
 
-| 档位 | 功能 | 说明 |
+> 顺序原则：先把项目做成可信、可部署的产品，再完成知识沉淀主闭环，最后投入团队协作和 AI 差异化。不要把“功能数量”当作进度指标。
+
+| 档位 | 功能 | 目标 |
 |------|------|------|
-| P0 上线硬门槛 | 注册/登录/找回密码闭环 | 没有它无法对外开放 |
-| P0 | 文档目录树 | 语雀最核心体验 |
-| P0 | 真实图片/附件上传 | 编辑器完整性 |
-| P0 | 全局搜索 | 内容多了必须能找回来 |
-| P0 | 版本历史 UI + 回收站 | 数据安全与专业感 |
-| P1 | 权限与分享闭环 | 协作能力 |
-| P1 | 编辑器能力补齐 | 产品体验分水岭 |
-| P1 | 个人设置 + 登录设备管理 | 替代假个人中心 |
-| P1 | 标签、收藏接通真实 API | 内容组织 |
-| P2 | 划词 AI / 文档问答 | 校招差异化亮点 |
-| P2 | 导入导出 | 产品完整度 |
-| P2 | 管理员后台扩展（用户/内容/审计/health） | 运维成熟度 |
-| P2 | GitHub OAuth | 可选登录方式 |
+| P0 可信基础 | 质量门禁、占位清理、统一 UI 基座、账号闭环、设备管理、管理员性能页、可观测性、375px/WCAG 基础 | 面试官 clone 后能跑绿；普通用户看不到半成品或调试数据 |
+| P1 核心知识闭环 | 目录树、真实上传、版本历史、分享、回收站、权限感知搜索、基础权限矩阵、真实收藏 | 完成从建库到找回内容的完整旅程 |
+| P2 团队与差异化 | 成员管理 UI、知识库高级设置、标签、导入导出、划词 AI/文档问答、管理员扩展、GitHub OAuth、暗色模式 | 形成可讲清楚的差异化亮点，而不是无限扩功能 |
 
 ## 3. P0 详细方案
 
@@ -54,20 +47,48 @@
 - API：
   - `POST /api/auth/register`（用户名/邮箱 + 密码，Zod 校验，密码强度，bcrypt hash）
   - `POST /api/auth/forgot-password`（生成一次性重置 token，过期时间，邮件发送）
-  - `POST /api/auth/reset-password`（校验 token，更新 `passwordHash`，清空 `passwordResetRequired`，撤销旧的 `Session`）
+  - `POST /api/auth/reset-password`（校验 token，更新 `passwordHash`，撤销旧的 `Session`）
 - 邮件：接入 Resend / Nodemailer SMTP，模板放 `src/server/mail/`（新增）
-- 限流：登录、注册、找回密码接口均限流
+- 限流：登录、注册、找回密码接口使用 PostgreSQL 固定窗口限流
 - 登录页清理：删除微信/支付宝/Apple 占位入口；“忘记密码”链接指向真实页面
-- 登录设备管理：
-  - `GET /api/auth/sessions`：当前用户的 `Session` 列表（设备、IP hash、最近时间、是否当前设备）
-  - `DELETE /api/auth/sessions/:id`：撤销指定会话（`revokedAt = now`）
-  - UI：个人设置页“登录设备”区块
+- 身份规范化：注册、登录、邀请统一使用 `trim + NFKC + lower-case` 后的归一化字段
 
 Schema 关注点：
 
-- 现有 `User` 已有 `email`、`passwordResetRequired`、`enabled`，基本够用；可能需要 `PasswordResetToken` 表（tokenHash、userId、expiresAt、usedAt）。
+- 现有 `User` 已有 `email`、`passwordResetRequired`、`enabled`，基本够用
+- 新增 `PasswordResetToken`（`tokenHash`、`userId`、`expiresAt`、`usedAt`）
+- 增加 `usernameNormalized` / `emailNormalized`，唯一约束建在规范化字段上
 
-### 3.2 文档目录树（对照：语雀）
+### 3.2 个人设置与登录设备管理（对照：语雀）
+
+- 将 `src/components/layout/PersonalCenter/index.tsx` 的硬编码资料替换成真实设置页
+- 基本资料：昵称、简介、邮箱；头像先使用系统默认/预设头像，真实头像上传在 P1 上传能力完成后接入
+- 安全设置：修改密码、登录设备列表、撤销其他设备、退出全部设备
+- 我的内容：我的知识库、公开文档、收藏入口
+- 登录设备 API：
+  - `GET /api/auth/sessions`：设备、IP hash、最近时间、是否当前设备
+  - `DELETE /api/auth/sessions/:id`：撤销指定会话
+  - `DELETE /api/auth/sessions`：撤销除当前设备外的所有会话
+- 所有 Session 操作必须校验当前用户身份和 `sessionId`，撤销后下一次请求立即失效
+
+### 3.3 管理员运维与质量基础
+
+- 性能监控迁移到 `/admin/performance`，仅管理员可见，详见 `02-admin-performance.md`
+- 增加 `GET /api/health`：数据库连通性、版本、uptime
+- 增加 request id、结构化日志、Sentry 用户上下文和基础告警；日志必须脱敏
+- 修复 lint/typecheck/test/build，建立 CI、disposable PostgreSQL、`prisma migrate deploy` 和幂等 seed，详见 `04-cleanup-and-quality-gates.md`
+- 清理用户可见的 mock、占位文案、假按钮、假社交数据和 `console.log`
+
+### 3.4 移动端与可访问性基础
+
+- 核心页面（首页、知识库、编辑器、登录、管理后台）在 375px 宽度可用且不横向滚动
+- 键盘可操作、可见 focus、表单 label、语义标题、图片 alt
+- 对比度、`prefers-reduced-motion`、错误提示与 loading 状态纳入 P0 验收
+- 不在 P0 追求完整视觉精修；先保证布局、组件和交互基线一致
+
+## 4. P1 详细方案
+
+### 4.1 文档目录树与排序（对照：语雀）
 
 Schema 变更（`prisma/schema.prisma`）：
 
@@ -89,167 +110,142 @@ model Document {
 - `GET /api/repositories/:id/tree`：返回知识库内文档树（id/title/parentId/sortOrder/children）
 - 新建子文档：`POST /api/documents` 支持 `parentId`
 - 移动/排序：`PATCH /api/documents/:id/move`（`parentId` + `targetIndex`），同级批量重排 `sortOrder`
-- 删除：软删除（`deletedAt`），子文档处理策略需明确（全部软删或提升）
-- UI：
-  - `src/components/layout/Repository/components/RepoSide/` 改造为可展开/折叠/拖拽的目录树
-  - 文档编辑器显示面包屑
-  - 新建文档/子文档入口放在目录树节点悬浮操作中
-- 约束：禁止把文档移动到自身或其后代下（循环检测）
+- 删除：软删除（`deletedAt`），子文档统一软删，恢复时恢复整棵子树
+- UI：`RepoSide` 改为可展开/折叠/拖拽的目录树；编辑器显示面包屑；节点悬浮提供新建子文档、重命名、删除
+- 约束：禁止移动到自身或后代之下；服务端做循环检测
 
-### 3.3 真实图片/附件上传（对照：语雀、Notion、Blinko）
+### 4.2 真实图片/附件上传（对照：语雀、Notion、Blinko）
 
-- 存储：Neon Object Storage（项目已装 `.agents/skills/neon-object-storage`）或 S3/R2
+- 存储：Neon Object Storage 或 S3/R2；数据库只存元数据，不存二进制
 - 新增 API：
-  - `POST /api/assets`（或预签名接口）：校验 MIME 白名单、大小上限（图片如 10MB，附件如 20MB）、用户配额
-  - `GET /api/assets/:id`：按权限签名访问
-  - `DELETE /api/assets/:id`：软删
-- Schema：`Asset` / `MessageAsset` 已有；新增 `DocumentAsset`（documentId + assetId + position）或在文档 content JSON 中引用 `assetId`（需在渲染时换签名 URL）
-- 编辑器：
-  - 图片按钮 + 粘贴截图上传 + 拖拽上传
-  - 上传进度/失败重试/占位图
-  - 删除文档时清理孤儿资产（可延后）
-- 替换 `HAUploadFileModal` 的占位提示为真实上传流程
+  - `POST /api/assets`（预签名或服务端上传）：校验 MIME 白名单、大小上限（图片 10MB，附件 20MB）、用户配额
+  - `GET /api/assets/:id`：按文档权限返回短时签名 URL 或授权代理
+  - `DELETE /api/assets/:id`：软删并异步清理孤儿对象
+- Schema：复用 `Asset`；新增 `DocumentAsset`（documentId + assetId + position）或在文档 content JSON 中引用 assetId
+- 编辑器：图片按钮、粘贴截图、拖拽上传、进度、失败重试、删除确认
+- 替换 `HAUploadFileModal` 和工具栏中的“后续接上传接口”占位提示
 
-### 3.4 全局搜索（对照：语雀 Cmd+K、Notion、Outline）
-
-- 新增 `GET /api/search?q=&repositoryId=&type=&page=`
-- 检索字段：`Document.title`、`contentText`、`summary`；结果返回高亮片段
-- 索引方案（按成本从低到高）：
-  1. PostgreSQL `pg_trgm` + GIN 索引（实现简单，中文友好度尚可）
-  2. 或维护 `search_vector tsvector` 列 + GIN（需中文分词/`zhparser` 时才有意义）
-- UI：
-  - 顶栏搜索框 + `Cmd/Ctrl + K` 命令面板
-  - 结果按知识库/时间分组，键盘上下选择，回车跳转
-  - 权限过滤：只能搜到当前用户可访问的知识库/文档
-- 验收：新建文档后 1 秒内可被搜索到；他人私有文档不会被搜索到
-
-### 3.5 版本历史与回收站（对照：语雀）
+### 4.3 版本历史与回收站（对照：语雀）
 
 版本历史：
 
-- `DocumentRevision` 已存在（来自版本化自动保存分支），补齐查询/回滚接口：
+- 复用 `DocumentRevision`，补齐查询/回滚接口：
   - `GET /api/documents/:id/revisions`（分页列表）
   - `GET /api/documents/:id/revisions/:version`（预览）
-  - `POST /api/documents/:id/revisions/:version/restore`（回滚生成新版本）
-- UI：编辑器顶栏「历史版本」抽屉，时间线、作者、预览、回滚
-- 权限：仅 OWNER / EDITOR 可回滚；VIEWER 只读
+  - `POST /api/documents/:id/revisions/:version/restore`（恢复时创建新 revision）
+- UI：编辑器顶栏「历史版本」抽屉，展示时间、作者、摘要、预览和回滚
+- 权限：OWNER/EDITOR 可回滚，VIEWER 只读
+- 历史版本永不覆盖；恢复操作写入审计日志
 
 回收站：
 
 - `Document.deletedAt`、`Repository.deletedAt` 已有
-- 新增：
-  - `GET /api/trash`（已删文档/知识库）
-  - `POST /api/trash/documents/:id/restore`
-  - `POST /api/trash/repositories/:id/restore`
-  - `DELETE /api/trash/...`（彻底删除，二次确认）
-- UI：侧栏/设置页新增「回收站」，显示倒计时（30 天自动清理）
-- 清理任务：每日删除 `deletedAt < now - 30d` 的记录
+- 新增 `GET /api/trash`、文档/知识库恢复接口、彻底删除接口
+- UI：侧栏或设置页「回收站」，显示剩余保留天数和二次确认
+- 每日清理 `deletedAt < now - 30d` 的记录，并记录清理数量
 
-## 4. P1 详细方案
+### 4.4 基础权限、分享与收藏
 
-### 4.1 权限与协作闭环（对照：语雀团队知识库、Outline、Docmost）
+权限矩阵：
 
-- 成员管理 API：
-  - `GET /api/repositories/:id/members`
-  - `POST /api/repositories/:id/members`（按用户名/邮箱邀请，角色 OWNER/EDITOR/VIEWER）
-  - `PATCH /api/repositories/:id/members/:userId`（改角色）
-  - `DELETE /api/repositories/:id/members/:userId`（移除；不可移除最后一个 OWNER）
-- UI：知识库设置 → 成员管理（搜索用户、邀请、改角色、移除）
-- 权限矩阵文档化并测试：
-  - OWNER：管理成员/删除知识库/全部文档
-  - EDITOR：创建/编辑/删除文档、分享
-  - VIEWER：只读
-  - 非成员：只能访问 PUBLIC 知识库或有效分享链接
-- 分享链接闭环：
-  - `POST /api/documents/:id/share-links`（生成 token，返回一次明文 token/URL；可选 `expiresAt`、是否公开）
-  - `GET /api/documents/:id/share-links`（列表，不含明文 token）
-  - `DELETE /api/share-links/:id`（撤销）
-  - `DocumentShareLink` 还可扩展 `passwordHash`、`viewCount`、`lastAccessedAt`（按需）
-  - 公开页 `app/public-note/[token]` 校验过期/撤销/权限
+- 统一 `NONE | READ | WRITE | MANAGE` 能力判断，覆盖管理员、知识库可见性、成员角色、软删除状态
+- 无权访问统一返回 404，避免通过 403 暴露资源存在
+- API、页面、搜索、分享和上传共用同一权限模块，禁止各路由自行判断
 
-### 4.2 编辑器能力补齐（对照：语雀、Notion、Blinko）
+分享：
 
-当前工具栏仅：撤销/重做、H1、粗体、斜体、删除线、列表、引用、代码块、分割线。
-
-优先补充（按收益排序）：
-
-1. H2–H6 标题选择
-2. 表格
-3. 链接
-4. 图片/附件上传（依赖 3.3）
-5. 任务列表（checkbox）
-6. 代码块语言 + 语法高亮
-7. 目录（TOC，`EditorOutline` 已有可复用）
-8. Slash 命令菜单（输入 `/` 插入）
-9. Markdown 快捷输入（TipTap 默认部分可用，需确认并演示）
-10. 导出 Markdown / PDF（依赖 3.x 导出能力）
-
-交互约定：
-
-- 工具栏按钮有 `Tooltip`、active 态、键盘快捷键提示
-- 保存状态明确：已保存 / 保存中 / 未保存 / 冲突 / 离线
-- 自动保存与冲突提示（版本化分支已有基础）需在 UI 中呈现
-
-### 4.3 个人中心与账号设置（对照：语雀）
-
-将 `src/components/layout/PersonalCenter/index.tsx` 的硬编码页面替换为真实设置：
-
-- 基本资料：昵称、头像（接上传）、简介、邮箱
-- 安全设置：修改密码、登录设备管理、修改邮箱（可选）
-- 我的内容：我的知识库、公开文档
-- 个人主页公开视图（可选）
-
-### 4.4 标签与收藏
-
-标签：
-
-- 新增 `Tag`、`DocumentTag`（或 `RepositoryTag`）模型
-- `GET/POST /api/tags`，文档编辑器可添加/移除标签
-- 知识库页支持按标签筛选
-- 搜索支持按标签过滤
+- `DocumentShareLink` 补齐生成/列表/撤销接口
+- 分享 token 只存 SHA-256 hash；明文只在创建时返回一次
+- 支持有效期、访问次数、最近访问时间、撤销；公开页校验文档发布状态、仓库可见性和删除状态
+- 公开页 `app/public-note/[token]` 与真实分享 API 联通
 
 收藏：
 
 - `DocumentFavorite` / `RepositoryFavorite` 已有模型
-- 接通真实 API，替换 `EditorHeader` 中的 `useState(false)` 假收藏与 `console.log('like')`
-- `/collect` 页面展示真实收藏列表
+- 接通真实 API，替换 `EditorHeader` 的 `useState(false)` 假收藏
+- `/collect` 展示真实收藏列表，支持取消收藏和跳转
 
-### 4.5 知识库设置
+### 4.5 权限感知全局搜索（对照：语雀 Cmd+K、Notion、Outline）
 
-- 封面、简介、可见性（PRIVATE / UNLISTED / PUBLIC）编辑
-- 删除知识库 → 回收站
-- 成员管理入口
-- 标签管理（可选）
+- 新增 `GET /api/search?q=&repositoryId=&type=&page=`
+- 检索字段：`Document.title`、`contentText`、`summary`；返回高亮片段
+- 索引：PostgreSQL `pg_trgm` + GIN；保存文档时同步维护 `contentText`
+- UI：顶栏搜索入口 + `Cmd/Ctrl + K` 命令面板，键盘上下选择、回车跳转
+- 权限过滤：只能搜索当前用户可读的知识库和文档；软删除、无权限内容不得进入结果
+- 验收：新建文档后可被搜索到；他人私有文档和已删除文档永远搜不到
 
-## 5. P2 差异化与运维
+### 4.6 编辑器核心能力
 
-### 5.1 AI 能力纵深（对照：语雀 AI、Notion AI）
+当前工具栏只有撤销/重做、H1、粗体、斜体、删除线、列表、引用、代码块、分割线。按收益补充：
 
-- 划词操作：选中文本 → 润色 / 改写 / 总结 / 翻译 / 扩写（编辑器 bubble menu）
-- 文档问答：基于当前文档 `contentText` 的摘要/问答
-- 知识库问答（可选）：检索相关文档片段后再回答（RAG）
-- 注意：只选 1–2 项做完整，并记录效果/延迟数据（可复用性能监控）
+1. H2–H6 标题选择
+2. 表格
+3. 链接
+4. 图片/附件上传（依赖 4.2）
+5. 任务列表（checkbox）
+6. 代码块语言与语法高亮
+7. 目录（TOC，复用 `EditorOutline`）
+8. Slash 命令菜单
+9. Markdown 快捷输入
+10. 保留结构化内容导出能力，为 P2 的 Markdown/PDF 导出做基础
 
-### 5.2 导入导出（对照：语雀）
+交互约定：
+
+- 工具栏按钮有 Tooltip、active 态和快捷键提示
+- 保存状态明确：已保存 / 保存中 / 未保存 / 冲突 / 离线
+- 自动保存、冲突提示和版本历史在 UI 中可观察
+
+### 4.7 P1 验证闭环
+
+- PostgreSQL 集成测试：注册、重置密码、Session 撤销、角色矩阵、目录移动、上传、分享过期/撤销、搜索隔离、回收站
+- 第一条 Playwright 主旅程：注册/登录 → 建库 → 目录树建文档 → 编辑/自动保存 → 上传 → 版本恢复 → 分享 → 搜索 → 回收站
+- 桌面与 375px 各跑一次；关键路径失败时阻断 CI
+
+## 5. P2 详细方案
+
+### 5.1 成员管理与知识库设置（对照：语雀团队知识库）
+
+- 成员列表、邀请、修改角色、移除成员；仅 OWNER 可管理，最后一名 OWNER 不可删除
+- 知识库设置：标题、描述、封面、可见性（PRIVATE / UNLISTED / PUBLIC）
+- 删除知识库进入回收站；成员变更和权限变更写审计日志
+- UI 参考 Outline/Docmost 的成员/权限面板，服务端权限与前端按钮状态一致
+
+### 5.2 标签
+
+- 新增 `Tag`、`DocumentTag`、`RepositoryTag`
+- 标签 CRUD、文档/知识库分配、按标签筛选
+- 标签建议只从当前用户可访问资源派生，管理员负责清理孤儿标签
+- 搜索支持标签过滤，但不允许通过标签推断私有资源
+
+### 5.3 导入导出（对照：语雀）
 
 - 已安装依赖：`mammoth`（Word）、`unpdf`（PDF）、`word-extractor`
-- 导入：上传 `.md` / `.docx` / 可选 `.pdf` → 解析为文档内容
-- 导出：Markdown / PDF（当前只有前端 HTML / TXT）
-- 知识库整体导出（zip，P2 可选）
+- 导入：`.md` / `.docx`，后续可选 `.pdf`；校验大小、类型、内容安全和写权限
+- 导出：Markdown / PDF；文件名安全处理；无权用户不得导出
+- 知识库整体导出 zip 作为可选增强
 
-### 5.3 管理员后台扩展
+### 5.4 AI 差异化（对照：语雀 AI、Notion AI）
 
-- 用户管理：列表、禁用/启用（`User.enabled`）、设置角色（`User.role`）
-- 内容管理：公开知识库/文档列表、下架
-- 审计日志：扩展 `ActivityType` 覆盖登录、分享、权限变更、管理员操作
-- 健康检查：`GET /api/health`（DB 连通性、版本、uptime）
-- 性能监控：见 `02-admin-performance.md`
+- 划词操作：润色、改写、总结、翻译、扩写（编辑器 bubble menu）
+- 文档摘要/问答：基于当前文档 `contentText`，先做权限校验和上下文截断
+- 知识库问答/RAG 为可选增强，不纳入首个可上线版本
+- 只选 1–2 项做完整；记录首 token、总耗时、成功率和 token 数，不记录正文/提示词
+- AI 结果必须由用户显式接受后才写回文档，禁止自动修改
 
-### 5.4 移动端与可访问性
+### 5.5 管理员扩展、OAuth 与暗色模式
 
-- 核心页面（首页、知识库、编辑器、登录、管理后台）在 375px 宽度可用
-- 键盘可操作、焦点可见、表单 label、图片 alt
-- 参考 `addyosmani/agent-skills` 的 `/a11y` 与 `/webperf`
+- 用户管理：搜索、启用/禁用、角色调整，最后一名管理员保护
+- 内容管理：公开知识库/文档下架，下架后从公开页、搜索和 sitemap 消失
+- 审计日志：actor/action/target/request id/time 筛选，元数据脱敏
+- 可选 GitHub OAuth：state 校验、账号绑定、配置缺失时不显示入口
+- 暗色模式：复用同一 token 和 Ant Design algorithm，持久化选择并避免首屏闪烁
+
+### 5.6 完整 E2E 与发布演练
+
+- Playwright 覆盖 AI 划词/文档问答、成员管理、标签筛选、管理员用户/内容/审计、暗色模式
+- 生产式部署演练：Vercel + Neon PostgreSQL + S3 兼容存储 + Resend/SMTP
+- 验证 `prisma migrate deploy`、`/api/health`、邮件、对象存储、清理任务、分享访问和管理员面板
+- 安全审计：Cookie、CSRF、Session 撤销、IDOR、管理员降权、上传校验、分享 token、XSS、SSRF 和限流覆盖
 
 ## 6. 明确不做 / 弱化
 
@@ -261,6 +257,7 @@ model Document {
 | 实时多人协同（Yjs / CRDT / OT） | 不做，文档中明确写明边界 |
 | 付费 / 企业版 / 审批流 | 不做 |
 | 移动 App / 小程序 | 不做，仅保证响应式可用 |
+| 评论流 / 通知中心 / 企业级多租户 | 当前不做，避免扩大范围 |
 
 ## 7. Schema 增量汇总
 
@@ -268,20 +265,23 @@ model Document {
 |-----------|------|
 | `Document.parentId`、`Document.sortOrder` | 目录树与排序 |
 | `PasswordResetToken` | 找回密码 |
+| `User.usernameNormalized`、`User.emailNormalized` | 身份唯一性 |
 | `DocumentAsset`（或 content JSON 引用） | 文档附件 |
-| `Tag`、`DocumentTag` | 标签 |
+| `Tag`、`DocumentTag`、`RepositoryTag` | 标签 |
 | `DocumentShareLink.passwordHash`、`viewCount`、`lastAccessedAt`（可选） | 分享治理 |
-| `Comment`（若做评论） | 文档评论 |
-| `Notification`（可选） | 站内通知 |
+| `RateLimitBucket` | PostgreSQL 固定窗口限流 |
+| `AuditLog` / `requestId` | 管理员审计和链路追踪 |
 
 ## 8. 验收标准
 
-- [ ] 新用户可自助注册、登录、找回密码
-- [ ] 知识库内可建多级文档目录并拖拽排序
+- [ ] 新用户可自助注册、登录、找回密码并管理登录设备
+- [ ] 普通用户看不到性能入口，直接访问管理员路由或 API 被拒绝
+- [ ] 知识库内可建多级文档目录并拖拽排序，循环移动被拒绝
 - [ ] 编辑器可上传图片/附件并在文档中展示
-- [ ] Cmd+K 可搜索标题与正文，且不会搜到无权内容
+- [ ] Cmd+K 可搜索标题与正文，且不会搜到无权或已删除内容
 - [ ] 可查看历史版本并回滚；误删可从回收站恢复
 - [ ] 成员权限与分享链接按矩阵生效并有测试
 - [ ] 个人设置为真实数据，无硬编码
 - [ ] AI 至少完成一个差异化场景（划词润色或文档问答）
-- [ ] 所有新增 API 有 Zod 校验、鉴权与限流
+- [ ] 所有新增 API 有 Zod 校验、鉴权、同源/CSRF 校验与限流
+- [ ] P1 主旅程在桌面和 375px 下通过 Playwright
