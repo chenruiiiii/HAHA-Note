@@ -14,16 +14,30 @@
   - 新增 `docs/refactor/baseline.md`、`docs/refactor/quality-gates.md`。
   - 修复 `app/sitemap.ts`：数据库失败时降级保留静态公开路由，不阻断生产构建。
   - 将 `tsconfig` 增量缓存移出仓库根目录。
-- 本地验证结果：
+- 本地验证结果（功能分支）：
   - `pnpm lint`：通过（退出码 0）
   - `pnpm typecheck`：通过（退出码 0）
   - `pnpm test`：通过，14 个测试文件、73 个测试全部通过
   - `pnpm db:validate`：通过
   - `pnpm build`：通过，28/28 页面生成完成
   - `git diff --check`：通过
-- 远端流水线：推送到 `develop` 后确认 GitHub Actions 状态；首次远端成功运行前，OpenSpec 1.6 保持未勾选。
-- 合并记录：
-  - 合入 `develop`：待执行
-  - 合入 `master`：待执行
-- 合并后影响检查：待合并后补充，至少覆盖认证跳转、首页/知识库、编辑器保存、AI 写作、公开分享、性能上报和管理端入口。
-- 回滚说明：本功能不包含数据库结构迁移；回滚时撤销功能提交或回滚合并提交，随后重跑同一组质量命令。
+- 提交与合并：
+  - 功能提交：`b8c8695`（`fix: restore quality gates`）
+  - 合入 `develop`：`abdafd0`（`merge: restore quality gates into develop`）
+  - 合入 `master`：`e0d538f`（`merge: restore quality gates into master`）
+- 合并后验证：
+  - `develop`：重新执行 `lint`、`typecheck`、`test`、`db:validate`、`build`，全部通过；73 个测试全部通过，28/28 页面生成完成。
+  - `master`：重新执行同一组门禁，全部通过；`git diff --exit-code develop master` 无差异。
+- 跨功能影响检查：
+  - 认证：`src/lib/http.test.ts` 4/4 通过，`src/server/auth/session-service.test.ts` 5/5 通过，过期会话仍会跳转登录页。
+  - 编辑器、知识库、公开分享：相关页面参与 `pnpm build` 且全部生成成功；被删除的 hooks 无残留引用。
+  - AI：`src/lib/ai/*`、`src/components/layout/AIChat/message.test.ts`、`src/lib/chat-mission-cache.test.ts` 均通过。
+  - 管理端/性能：现有路由保持可构建；本功能未引入新的管理端权限变更。
+  - 仍存在旧探索脚本或旧页面中的 `console.log`，已纳入后续“清理占位/调试代码”功能范围，不影响本轮质量门禁通过。
+- GitHub Actions：工作流已推送；当前环境没有 `gh` CLI，尚未确认首次远端流水线运行结果，因此 OpenSpec 1.6 保持未勾选。GitHub Actions 页面确认成功后再补勾选。
+- 远端分支已核对：
+  - `github/develop` → `abdafd0`
+  - `github/master` → `e0d538f`
+  - `github/fix/quality-gates` → `b8c8695`
+- 回滚说明：本功能不包含数据库结构迁移；回滚时撤销功能提交或回滚对应的 `develop`/`master` 合并提交，随后重跑同一组质量命令。
+- 文档同步说明：本文件后续的文档同步提交只更新本日志，不改变可执行代码。
