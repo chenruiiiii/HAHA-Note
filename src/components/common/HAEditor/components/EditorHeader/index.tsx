@@ -1,9 +1,8 @@
 'use client';
 
 import './style.scss';
-import React, { useState } from 'react';
-import { Button, Tooltip } from 'antd';
-import { CommentOutlined, EyeOutlined } from '@ant-design/icons';
+import React from 'react';
+import { Button } from 'antd';
 
 interface EditorHeaderProps {
   title: string;
@@ -20,10 +19,6 @@ const EditorHeader = ({
   onTitleChange,
   onTitleSubmit,
 }: EditorHeaderProps) => {
-  const [isLiked, setIsLiked] = useState(false);
-  const handleLikeClick = () => {
-    console.log('like');
-  };
   return (
     <header className="ha-editor-header">
       <div className="ha-editor-header-left">
@@ -48,20 +43,6 @@ const EditorHeader = ({
       </div>
 
       <div className="ha-editor-header-right">
-        <Tooltip title="收藏">
-          <button type="button" className="ha-editor-header-icon" onClick={handleLikeClick}>
-            {isLiked ? (
-              <i className="iconfont icon-shoucang-yishoucang" style={{ color: '#FE9461' }}></i>
-            ) : (
-              <i className="iconfont icon-shoucang2"></i>
-            )}
-          </button>
-        </Tooltip>
-        <Tooltip title="评论">
-          <button type="button" className="ha-editor-header-icon">
-            <CommentOutlined />
-          </button>
-        </Tooltip>
         <Button className="ha-editor-header-action">分享</Button>
         <Button className="ha-editor-header-action">更新</Button>
       </div>

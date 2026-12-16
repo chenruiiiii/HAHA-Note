@@ -2,6 +2,7 @@
 import { Menu, Tooltip, type MenuProps } from 'antd';
 import './style.scss';
 import Link from 'next/link';
+import Image from 'next/image';
 import { usePathname } from 'next/navigation';
 import logo from '@/assets/images/logo.png';
 import { useGetRepositoryListQuery } from '@/store/modules/repository';
@@ -16,12 +17,7 @@ function getItem(
   icon?: React.ReactNode,
   children?: MenuItem[]
 ): MenuItem {
-  return {
-    key,
-    icon,
-    children,
-    label,
-  } as MenuItem;
+  return { key, icon, children, label } as MenuItem;
 }
 
 const ITEMS_UP: MenuItem[] = [
@@ -32,7 +28,7 @@ const ITEMS_UP: MenuItem[] = [
   ),
   getItem(
     <Link href="/ai-chat-home">AI写作</Link>,
-    '/ai-chat-home"',
+    '/ai-chat-home',
     <i className="iconfont icon-aixiezuo" style={{ color: '#49CA72' }}></i>
   ),
   getItem(
@@ -52,17 +48,17 @@ const ITEMS_UP: MenuItem[] = [
   ),
 ];
 
-const handleRepoItems = (repoList: Repository[] = []) => {
-  return repoList.map((repo) =>
+const handleRepoItems = (repoList: Repository[] = []) =>
+  repoList.map((repo) =>
     getItem(<Link href={`/repo-detail/${repo._id}/home`}>{repo.title}</Link>, repo._id)
   );
-};
 
 export default function SideBar() {
   const pathName = usePathname();
   const { data: repoList = [] } = useGetRepositoryListQuery();
+  const selectedKey = pathName || '/';
 
-  const ITEMS_DOWN: MenuItem[] = [
+  const itemsDown: MenuItem[] = [
     getItem(
       <Link href="/repository">知识库</Link>,
       'sub1',
@@ -71,43 +67,28 @@ export default function SideBar() {
     ),
   ];
 
-  // 计算当前选中的 key
-  const getSelectedKey = () => {
-    // 处理根路径
-    if (pathName === '/') return '/';
-
-    // 处理知识库子路由
-    if (pathName.startsWith('/knowledge/')) {
-      return pathName; // 返回完整路径作为 key
-    }
-
-    // 返回当前路径（与 ITEMS_UP 中的 key 匹配）
-    return pathName;
-  };
   return (
-    <>
-      <div className="menu-content">
-        <div className="space-logo">
-          <Tooltip title="HAHA-Note">
-            <img
-              src={logo.src} // 直接使用导入的图片
-              alt="HAHA-Note"
-              width={35} // 必须指定宽度
-              height={35} // 必须指定高度
-              style={{ borderRadius: '50%' }}
-              className="shadow"
-            />
-          </Tooltip>
-        </div>
-        <Menu defaultSelectedKeys={[getSelectedKey() || '/']} mode="inline" items={ITEMS_UP} />
-        <div className="space"></div>
-        <Menu
-          defaultSelectedKeys={['1']}
-          defaultOpenKeys={[getSelectedKey() || '/']}
-          mode="inline"
-          items={ITEMS_DOWN}
-        />
+    <div className="menu-content">
+      <div className="space-logo">
+        <Tooltip title="HAHA-Note">
+          <Image
+            src={logo}
+            alt="HAHA-Note"
+            width={35}
+            height={35}
+            style={{ borderRadius: '50%' }}
+            className="shadow"
+          />
+        </Tooltip>
       </div>
-    </>
+      <Menu selectedKeys={[selectedKey]} mode="inline" items={ITEMS_UP} />
+      <div className="space"></div>
+      <Menu
+        selectedKeys={[selectedKey]}
+        defaultOpenKeys={[selectedKey]}
+        mode="inline"
+        items={itemsDown}
+      />
+    </div>
   );
 }

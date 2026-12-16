@@ -10,12 +10,16 @@ import {
   type DbLike,
 } from './migrate-core';
 
-function makeDb(options?: { document?: { id: string } | null }): {
+function makeDb(options?: {
+  document?: { id: string } | null;
+  repository?: { id: string } | null;
+}): {
   db: DbLike;
   calls: Array<{ op: string; entity: string; args: unknown }>;
 } {
   const calls: Array<{ op: string; entity: string; args: unknown }> = [];
   const documentRow = options?.document ?? null;
+  const repositoryRow = options?.repository ?? { id: 'R_1' };
   const record =
     (entity: string, op: string) =>
     (args: unknown): Promise<unknown> => {
@@ -24,7 +28,10 @@ function makeDb(options?: { document?: { id: string } | null }): {
     };
   const db: DbLike = {
     user: { upsert: record('user', 'upsert') },
-    repository: { upsert: record('repository', 'upsert') },
+    repository: {
+      upsert: record('repository', 'upsert'),
+      findFirst: () => Promise.resolve(repositoryRow),
+    },
     document: {
       upsert: record('document', 'upsert'),
       findFirst: () => Promise.resolve(documentRow),
@@ -33,7 +40,10 @@ function makeDb(options?: { document?: { id: string } | null }): {
       upsert: record('conversation', 'upsert'),
       findFirst: () => Promise.resolve(null),
     },
-    message: { create: record('message', 'create') },
+    message: {
+      upsert: record('message', 'upsert'),
+      create: record('message', 'create'),
+    },
     activity: { create: record('activity', 'create') },
     exploreArticle: { upsert: record('exploreArticle', 'upsert') },
   };
@@ -154,9 +164,9 @@ describe('migrate-core field mapping', () => {
     expect(convArgs.create.ownerId).toBe('owner-1');
     const messages = calls.filter((c) => c.entity === 'message');
     expect(messages).toHaveLength(2);
-    const msgArgs = messages[1].args as { data: { role: string; content: string } };
-    expect(msgArgs.data.role).toBe('ASSISTANT');
-    expect(msgArgs.data.content).toBe('yo');
+    const msgArgs = messages[1].args as { create: { role: string; content: string } };
+    expect(msgArgs.create.role).toBe('ASSISTANT');
+    expect(msgArgs.create.content).toBe('yo');
   });
 
   it('counts and summarize report shape', () => {

@@ -138,7 +138,9 @@ export function redirectToLogin(): void {
   }
 
   const redirect = `${window.location.pathname}${window.location.search}`;
-  window.location.href = `/login?redirect=${encodeURIComponent(redirect)}`;
+  const loginUrl = new URL('/login', window.location.origin);
+  loginUrl.searchParams.set('redirect', redirect);
+  window.location.assign(loginUrl.toString());
 }
 
 function isLoginRequest(url?: string): boolean {
