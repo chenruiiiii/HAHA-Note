@@ -141,6 +141,51 @@ export function redirectToLogin(): void {
   window.location.href = `/login?redirect=${encodeURIComponent(redirect)}`;
 }
 
+function isLoginRequest(url?: string): boolean {
+  return url === '/login' || getRequestPath(url).endsWith('/api/login');
+}
+
+interface AuthFetchOptions {
+  redirectOnAuthFailure?: boolean;
+}
+
+/** 原生 fetch 与 RTK Query 共用的会话恢复入口：401 时共享刷新请求并最多重试一次。 */
+export async function fetchWithAuth(
+  input: RequestInfo | URL,
+  init?: RequestInit,
+  options: AuthFetchOptions = {}
+): Promise<Response> {
+  const { redirectOnAuthFailure = true } = options;
+  const retryInput =
+    typeof Request !== 'undefined' && input instanceof Request ? input.clone() : input;
+  const failAuth = () => {
+    if (redirectOnAuthFailure) {
+      redirectToLogin();
+    }
+  };
+
+  let response = await fetch(input, init);
+  const requestUrl =
+    typeof input === 'string' ? input : input instanceof URL ? input.toString() : input.url;
+  if (response.status !== 401 || isLoginRequest(requestUrl)) {
+    return response;
+  }
+
+  try {
+    await refreshAuthSession();
+  } catch (error) {
+    failAuth();
+    throw error;
+  }
+
+  response = await fetch(retryInput, init);
+  if (response.status === 401) {
+    failAuth();
+  }
+
+  return response;
+}
+
 instance.interceptors.request.use(
   (config: InternalAxiosRequestConfig) => {
     // 可以在这里统一注入 Token
@@ -162,7 +207,9 @@ instance.interceptors.response.use(
 
     const originalRequest = response.config as RetryableAxiosRequestConfig;
     const businessUnauthorized =
-      isBusinessUnauthorized(response.data) && originalRequest.url !== '/auth/refresh';
+      isBusinessUnauthorized(response.data) &&
+      originalRequest.url !== '/auth/refresh' &&
+      !isLoginRequest(originalRequest.url);
 
     // 兼容"HTTP 200 但业务 code=401"的登录态失效：复用与 HTTP 401 一致的
     // 刷新 + 重试 + 跳转流程，保证两种通道行为统一。
@@ -202,7 +249,8 @@ instance.interceptors.response.use(
       status === 401 &&
       originalRequest &&
       !originalRequest._retry &&
-      originalRequest.url !== '/auth/refresh'
+      originalRequest.url !== '/auth/refresh' &&
+      !isLoginRequest(originalRequest.url)
     ) {
       originalRequest._retry = true;
 
@@ -216,7 +264,7 @@ instance.interceptors.response.use(
 
     // 走到这里仍为 401 的只剩两类：刷新后重试依然 401（登录态彻底失效），
     // 或刷新接口自身 401。两种都必须跳转登录，不能静默放行。
-    if (status === 401) {
+    if (status === 401 && !isLoginRequest(originalRequest?.url)) {
       redirectToLogin();
     }
 

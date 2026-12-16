@@ -9,6 +9,7 @@ import type {
 import { Alert, Button, Select, Space, Table, Tag } from 'antd';
 import { ReloadOutlined } from '@ant-design/icons';
 import { useCallback, useEffect, useMemo, useState } from 'react';
+import { fetchWithAuth } from '@/lib/http';
 import styles from './style.module.scss';
 
 interface ResponseData<T> {
@@ -103,7 +104,7 @@ export default function PerformanceDashboard() {
         params.set('event', event);
       }
 
-      const response = await fetch(`/api/performance?${params.toString()}`, {
+      const response = await fetchWithAuth(`/api/performance?${params.toString()}`, {
         cache: 'no-store',
       });
       const json = (await response.json()) as ResponseData<PerformanceDashboardData>;

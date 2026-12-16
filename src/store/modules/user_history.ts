@@ -1,12 +1,13 @@
 import { Align, BrowseDocument, EditDocument } from '@/components/layout/Start/types/list';
 import { createApi, fetchBaseQuery } from '@reduxjs/toolkit/query/react';
+import { fetchWithAuth } from '@/lib/http';
 
 // 定义联合类型
 type ListResponse = EditDocument[] | BrowseDocument[];
 
 export const userHistorySlice = createApi({
   reducerPath: 'userHistoryApi',
-  baseQuery: fetchBaseQuery({ baseUrl: '/api/start' }),
+  baseQuery: fetchBaseQuery({ baseUrl: '/api/start', fetchFn: fetchWithAuth }),
   tagTypes: ['edited', 'browsed'],
   endpoints: (builder) => ({
     // 获取编辑历史文档

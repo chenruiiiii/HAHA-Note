@@ -87,6 +87,22 @@ export async function rotateAuthSession(
   };
 }
 
+export async function findAuthSessionByRefreshToken(
+  refreshToken: string
+): Promise<AuthSessionUser | null> {
+  const prisma = getPrisma();
+  const session = await prisma.session.findUnique({
+    where: { refreshTokenHash: hashToken(refreshToken) },
+    include: { user: true },
+  });
+
+  if (!session || session.revokedAt || session.expiresAt <= new Date() || !session.user.enabled) {
+    return null;
+  }
+
+  return toSessionUser(session.user);
+}
+
 export async function revokeAuthSession(refreshToken: string): Promise<void> {
   const prisma = getPrisma();
 
