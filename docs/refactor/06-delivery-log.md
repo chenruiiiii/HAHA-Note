@@ -41,3 +41,43 @@
   - `github/fix/quality-gates` → `b8c8695`
 - 回滚说明：本功能不包含数据库结构迁移；回滚时撤销功能提交或回滚对应的 `develop`/`master` 合并提交，随后重跑同一组质量命令。
 - 文档同步说明：本文件后续的文档同步提交只更新本日志，不改变可执行代码。
+## 2026-12-17 · `fix/admin-performance-entry`
+
+- 基线提交：`f55280a`（= `master` = `github/master`）
+- 功能范围：OpenSpec 5.1 / 5.7 / 5.8 / 5.9。仅完成“性能监控管理员化”：移除普通用户入口与公开读取，新增 ADMIN 专属入口、SSR 守卫与管理员性能面板；不包含 POST 鉴权/CSRF/限流（5.2/5.3）、`web-vitals` 替换（5.4）、PostgreSQL 聚合 SQL（5.6）、`/api/health` 与 30 天清理任务（5.11）。
+- 主要变更：
+  - 新增 `src/server/auth/current-user.ts`、`src/server/auth/request-user.ts`、`src/server/dal/require-admin.ts`：角色与启用状态以数据库实时数据为准，旧 JWT 的角色声明不能用于提权。
+  - `GET /api/performance` 先执行 `requireAdmin`：未登录 401、非管理员 403；成功与错误响应统一 `Cache-Control: private, no-store`；查询窗口上限由 168h 调整为 720h。
+  - 新增 `app/admin/layout.tsx`（未登录跳登录页、非管理员跳首页）与 `app/admin/performance/page.tsx`；删除 `app/(home)/performance/page.tsx`。
+  - 抽取 `src/components/layout/AppShell` 供普通布局与管理员布局复用；侧栏按 role 渲染“管理后台 / 性能监控”，普通用户看不到入口。
+  - 重写 `PerformanceDashboard`：LCP/INP/CLS/AI 首 token/AI 总耗时 P75 与 API 成功率指标卡、预算阈值评级、样本量、更新时间、三档可信度（<20 探索性 / 20–99 低置信度 / ≥100 可信）、24h/7d/30d 与路由/设备筛选、高级筛选折叠、默认折叠的调试诊断区、401/403/空数据独立状态、请求竞态防护。
+  - 聚合层新增 `overview` 与 `totals.updated_at`，空数据不伪造 0；`web_vital` 按 `metric_id` 去重；无预算指标评级为 `unknown`。
+  - 新增 4 个测试文件：聚合、当前用户解析、管理员守卫、性能 API 路由。
+- 本地验证结果（功能分支）：
+  - `pnpm lint`：通过（退出码 0）
+  - `pnpm typecheck`：通过（退出码 0）
+  - `pnpm test`：通过，18 个测试文件、98 个测试全部通过（本功能新增 25 个）
+  - `pnpm db:validate`：通过
+  - `pnpm build`：通过，28/28 页面生成完成，`/admin/performance` 为动态路由
+  - `git diff --check`：通过
+- 提交与合并：
+  - 功能提交：`ebe36a3`（`feat: gate performance monitoring behind admin`）
+  - 合入 `develop`：`f95c6aa`（`merge: gate performance monitoring behind admin into develop`）
+  - 合入 `master`：`3db9108`（`merge: gate performance monitoring behind admin into master`）
+- 合并后验证：
+  - `develop`：重新执行 `lint`、`typecheck`、`test`、`db:validate`、`build`，全部通过；98 个测试通过。
+  - `master`：重新执行同一组门禁，全部通过；98 个测试通过，构建成功。
+  - `git diff --exit-code develop master`：无差异。
+- 跨功能影响检查：
+  - 认证：`src/lib/http.test.ts`、`src/server/auth/session-service.test.ts`、`src/server/auth/current-user.test.ts` 全部通过；`requireUser` 改为复用 cookie 解析后行为不变，所有既有调用方未改动。
+  - 知识库/编辑器/公开分享：相关页面全部参与构建并成功生成；未改动其权限与数据访问路径。
+  - AI：`src/lib/ai/*`、`AIChat/message.test.ts`、`chat-mission-cache.test.ts` 全部通过；AI 指标仅新增聚合字段，未改变上报契约。
+  - 管理端/性能：`GET /api/performance` 的 401/403/200 与缓存头均有测试覆盖；非管理员不再能读取性能数据。
+  - 入口清理：全仓检索确认普通 `/performance` 链接已移除，剩余仅为 `/admin/performance`。
+- 远端分支已核对：
+  - `github/develop` → `f95c6aa`
+  - `github/master` → `3db9108`
+  - `github/fix/admin-performance-entry` → `ebe36a3`
+- OpenSpec：本地勾选 5.1、5.7、5.8、5.9；5.2、5.3、5.4、5.6、5.11 保持未完成。`openspec/` 当前被 `.gitignore` 忽略，因此任务状态仅保留在本地工作区，不进入 Git 提交。
+- 回滚说明：本功能不包含数据库结构迁移；回滚时撤销功能提交或回滚对应合并提交，随后重跑同一组质量命令。回滚后性能面板会重新对普通用户开放，生产环境如需临时止损应优先回滚 `GET /api/performance` 的鉴权改动。
+- 文档同步说明：本文件后续的文档同步提交只更新本日志，不改变可执行代码。
