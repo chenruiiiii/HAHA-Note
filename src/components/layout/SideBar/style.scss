@@ -1,4 +1,5 @@
 @use "@/assets/styles/var.scss";
+
 .space-logo {
   padding: 10px 0;
   margin: auto;
@@ -8,4 +9,18 @@
 
 .space {
   height: 40px;
+}
+
+.admin-menu {
+  margin-top: 18px;
+  padding-top: 14px;
+  border-top: 1px solid #e7e9e8;
+
+  &__label {
+    margin: 0 24px 8px;
+    color: #8c8c8c;
+    font-size: 12px;
+    font-weight: 600;
+    letter-spacing: 0.08em;
+  }
 }

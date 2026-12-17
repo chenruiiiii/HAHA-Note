@@ -8,6 +8,8 @@ import { normalizeRoute } from '@/lib/performance/route';
 import type { PerformanceMetricPayload } from '@/lib/performance/types';
 import { NextResponse } from 'next/server';
 import { isPrismaBackend } from '@/server/auth/backend';
+import { requireAdmin } from '@/server/dal/require-admin';
+import { adminErrorResponse, privateJson } from '@/server/http/private-json';
 import { listPerformanceEvents, savePerformanceEvent } from '@/server/dal/performance';
 
 const DB_NAME = 'performance';
@@ -35,7 +37,7 @@ function getHours(searchParams: URLSearchParams) {
     return 24;
   }
 
-  return Math.max(1, Math.min(Math.floor(raw), 168));
+  return Math.max(1, Math.min(Math.floor(raw), 720));
 }
 
 async function readRequestBody(request: Request) {
@@ -174,6 +176,8 @@ export async function POST(request: Request): Promise<Response> {
 
 export async function GET(request: Request): Promise<Response> {
   try {
+    await requireAdmin(request);
+
     const { searchParams } = new URL(request.url);
     const hours = getHours(searchParams);
     const since = new Date(Date.now() - hours * 60 * 60 * 1000);
@@ -181,7 +185,7 @@ export async function GET(request: Request): Promise<Response> {
     if (isPrismaBackend()) {
       const events = await listPerformanceEvents(buildPrismaFilters(searchParams, since));
 
-      return NextResponse.json({
+      return privateJson({
         code: 200,
         data: buildDashboardData(events),
         message: 'ok',
@@ -200,13 +204,18 @@ export async function GET(request: Request): Promise<Response> {
       .project({ _id: 0, received_at: 0 })
       .toArray()) as PerformanceMetricPayload[];
 
-    return NextResponse.json({
+    return privateJson({
       code: 200,
       data: buildDashboardData(events),
       message: 'ok',
     });
-  } catch {
-    return NextResponse.json(
+  } catch (error) {
+    const authResponse = adminErrorResponse(error);
+    if (authResponse) {
+      return authResponse;
+    }
+
+    return privateJson(
       {
         code: 500,
         data: null,

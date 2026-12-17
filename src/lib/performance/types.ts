@@ -15,7 +15,7 @@ export type PerformanceEventName =
   | 'ai_generation_failed';
 
 export type PerformanceRating = 'good' | 'needs-improvement' | 'poor' | 'unknown';
-export type PerformanceConfidence = 'reliable' | 'insufficient';
+export type PerformanceConfidence = 'exploratory' | 'low' | 'reliable';
 
 export interface PerformanceMetricPayload {
   event: PerformanceEventName;
@@ -56,6 +56,14 @@ export interface PerformanceSummaryItem {
   release: string;
 }
 
+export interface PerformanceMetricOverviewItem {
+  p75: number;
+  budget: number;
+  rating: PerformanceRating;
+  samples: number;
+  confidence: PerformanceConfidence;
+}
+
 export interface PerformanceSlowItem {
   event: string;
   route: string;
@@ -66,6 +74,13 @@ export interface PerformanceSlowItem {
 }
 
 export interface PerformanceDashboardData {
+  overview: {
+    lcp: PerformanceMetricOverviewItem | null;
+    inp: PerformanceMetricOverviewItem | null;
+    cls: PerformanceMetricOverviewItem | null;
+    ai_first_token: PerformanceMetricOverviewItem | null;
+    ai_total: PerformanceMetricOverviewItem | null;
+  };
   summary: PerformanceSummaryItem[];
   slow: PerformanceSlowItem[];
   totals: {
@@ -73,6 +88,7 @@ export interface PerformanceDashboardData {
     ai_success_rate: number | null;
     api_success_rate: number | null;
     confidence: PerformanceConfidence;
+    updated_at: string | null;
   };
   facets: {
     routes: string[];
