@@ -1,4 +1,5 @@
 'use client';
+
 import { Menu, Tooltip, type MenuProps } from 'antd';
 import './style.scss';
 import Link from 'next/link';
@@ -10,6 +11,10 @@ import { Repository } from '../Start/types/list';
 import { FundProjectionScreenOutlined } from '@ant-design/icons';
 
 type MenuItem = Required<MenuProps>['items'][number];
+
+interface SideBarProps {
+  role?: string;
+}
 
 function getItem(
   label: React.ReactNode,
@@ -41,10 +46,13 @@ const ITEMS_UP: MenuItem[] = [
     '/stroll',
     <i className="iconfont icon-guangguang1" style={{ color: '#FF3A0C' }}></i>
   ),
+];
+
+const ADMIN_ITEMS: MenuItem[] = [
   getItem(
-    <Link href="/performance">性能检测</Link>,
-    '/performance',
-    <FundProjectionScreenOutlined style={{ color: '#2563EB' }} />
+    <Link href="/admin/performance">性能监控</Link>,
+    '/admin/performance',
+    <FundProjectionScreenOutlined style={{ color: '#E85D3D' }} />
   ),
 ];
 
@@ -53,10 +61,11 @@ const handleRepoItems = (repoList: Repository[] = []) =>
     getItem(<Link href={`/repo-detail/${repo._id}/home`}>{repo.title}</Link>, repo._id)
   );
 
-export default function SideBar() {
+export default function SideBar({ role }: SideBarProps) {
   const pathName = usePathname();
   const { data: repoList = [] } = useGetRepositoryListQuery();
   const selectedKey = pathName || '/';
+  const isAdmin = role?.toUpperCase() === 'ADMIN';
 
   const itemsDown: MenuItem[] = [
     getItem(
@@ -81,7 +90,16 @@ export default function SideBar() {
           />
         </Tooltip>
       </div>
+
       <Menu selectedKeys={[selectedKey]} mode="inline" items={ITEMS_UP} />
+
+      {isAdmin && (
+        <div className="admin-menu" aria-label="管理员导航">
+          <div className="admin-menu__label">管理后台</div>
+          <Menu selectedKeys={[selectedKey]} mode="inline" items={ADMIN_ITEMS} />
+        </div>
+      )}
+
       <div className="space"></div>
       <Menu
         selectedKeys={[selectedKey]}

@@ -1,6 +1,6 @@
 import 'server-only';
-import { ACCESS_TOKEN_COOKIE_NAME } from '@/constants/auth';
 import { verifyAccessToken } from '@/lib/auth-token';
+import { readAccessTokenFromRequest } from '@/server/auth/request-user';
 import { UnauthorizedError } from './errors';
 
 export { UnauthorizedError };
@@ -12,25 +12,8 @@ export interface SessionUser {
   nickname: string;
 }
 
-function readCookie(request: Request, name: string): string | undefined {
-  const header = request.headers.get('cookie');
-  if (!header) {
-    return undefined;
-  }
-
-  const parts = header.split(';');
-  for (const part of parts) {
-    const [key, ...rest] = part.trim().split('=');
-    if (key === name) {
-      return decodeURIComponent(rest.join('='));
-    }
-  }
-
-  return undefined;
-}
-
 export async function requireUser(request: Request): Promise<SessionUser> {
-  const token = readCookie(request, ACCESS_TOKEN_COOKIE_NAME);
+  const token = readAccessTokenFromRequest(request);
   const result = await verifyAccessToken(token);
 
   if (!result.valid || !result.payload?.userId) {
