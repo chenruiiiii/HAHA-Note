@@ -13,6 +13,18 @@ export function privateJson(body: unknown, init?: ResponseInit): NextResponse {
   return response;
 }
 
+export function adminErrorResponse(error: unknown): NextResponse | null {
+  if (error instanceof UnauthorizedError) {
+    return privateJson({ code: 401, data: null, message: error.message }, { status: 401 });
+  }
+
+  if (error instanceof ForbiddenError) {
+    return privateJson({ code: 403, data: null, message: error.message }, { status: 403 });
+  }
+
+  return null;
+}
+
 export function dalErrorResponse(error: unknown): NextResponse | null {
   if (error instanceof UnauthorizedError) {
     return privateJson({ code: 401, data: null, message: error.message }, { status: 401 });

@@ -2,6 +2,8 @@ import { getBudget, rateMetric } from './budget';
 import type {
   DeviceType,
   NetworkType,
+  PerformanceConfidence,
+  PerformanceMetricOverviewItem,
   PerformanceDashboardData,
   PerformanceEventName,
   PerformanceMetricPayload,
@@ -9,7 +11,20 @@ import type {
   PerformanceSummaryItem,
 } from './types';
 
-export const MIN_RELIABLE_SAMPLES = 10;
+export const MIN_LOW_CONFIDENCE_SAMPLES = 20;
+export const MIN_RELIABLE_SAMPLES = 100;
+
+export function getPerformanceConfidence(sampleCount: number): PerformanceConfidence {
+  if (sampleCount >= MIN_RELIABLE_SAMPLES) {
+    return 'reliable';
+  }
+
+  if (sampleCount >= MIN_LOW_CONFIDENCE_SAMPLES) {
+    return 'low';
+  }
+
+  return 'exploratory';
+}
 
 export function percentile(values: number[], percentileValue: number) {
   if (!values.length) {
@@ -35,6 +50,46 @@ export function getMetricValue(event: PerformanceMetricPayload) {
   }
 
   return event.duration_ms ?? event.value;
+}
+
+function buildOverviewMetric(
+  events: PerformanceMetricPayload[],
+  eventName: PerformanceMetricPayload['event'],
+  metricName: string
+): PerformanceMetricOverviewItem | null {
+  const values = events
+    .filter((event) => event.event === eventName && event.metric_name === metricName)
+    .map((event) => getMetricValue(event))
+    .filter((value): value is number => typeof value === 'number');
+
+  if (!values.length) {
+    return null;
+  }
+
+  const p75 = percentile(values, 75);
+  const budget = getBudget(metricName, eventName);
+
+  if (budget === undefined) {
+    return null;
+  }
+
+  return {
+    p75: Number(p75.toFixed(2)),
+    budget,
+    rating: rateMetric(p75, budget),
+    samples: values.length,
+    confidence: getPerformanceConfidence(values.length),
+  };
+}
+
+function buildOverviewMetrics(events: PerformanceMetricPayload[]) {
+  return {
+    lcp: buildOverviewMetric(events, 'web_vital', 'LCP'),
+    inp: buildOverviewMetric(events, 'web_vital', 'INP'),
+    cls: buildOverviewMetric(events, 'web_vital', 'CLS'),
+    ai_first_token: buildOverviewMetric(events, 'ai_first_token', 'ai_first_token_ms'),
+    ai_total: buildOverviewMetric(events, 'ai_generation_completed', 'ai_total_ms'),
+  };
 }
 
 export function dedupePerformanceEvents(events: PerformanceMetricPayload[]) {
@@ -90,6 +145,23 @@ function getFacets(events: PerformanceMetricPayload[]) {
   };
 }
 
+function getUpdatedAt(events: PerformanceMetricPayload[]): string | null {
+  let latestTimestamp: number | null = null;
+
+  for (const event of events) {
+    if (!event.timestamp) {
+      continue;
+    }
+
+    const timestamp = Date.parse(event.timestamp);
+    if (!Number.isNaN(timestamp) && (latestTimestamp === null || timestamp > latestTimestamp)) {
+      latestTimestamp = timestamp;
+    }
+  }
+
+  return latestTimestamp === null ? null : new Date(latestTimestamp).toISOString();
+}
+
 export function buildDashboardData(
   inputEvents: PerformanceMetricPayload[]
 ): PerformanceDashboardData {
@@ -115,7 +187,7 @@ export function buildDashboardData(
     const p75 = percentile(values, 75);
     const p95 = percentile(values, 95);
     const budget = getBudget(first.metric_name, first.event);
-    const confidence = values.length >= MIN_RELIABLE_SAMPLES ? 'reliable' : 'insufficient';
+    const confidence = getPerformanceConfidence(values.length);
 
     return {
       event: first.event,
@@ -128,7 +200,7 @@ export function buildDashboardData(
       p75: Number(p75.toFixed(2)),
       p95: Number(p95.toFixed(2)),
       budget,
-      rating: confidence === 'reliable' ? rateMetric(p75, budget) : 'unknown',
+      rating: budget === undefined ? 'unknown' : rateMetric(p75, budget),
       confidence,
       device_type: first.device_type ?? 'unknown',
       network_type: first.network_type ?? 'unknown',
@@ -155,18 +227,17 @@ export function buildDashboardData(
     )
   );
   const apiCompleted = events.filter((event) => event.event === 'api_request_completed');
-  const confidence = summary.some((item) => item.confidence === 'reliable')
-    ? 'reliable'
-    : 'insufficient';
 
   return {
+    overview: buildOverviewMetrics(events),
     summary: summary.sort((a, b) => b.p75 - a.p75).slice(0, 100),
     slow,
     totals: {
       count: events.length,
       ai_success_rate: getSuccessRate(aiTerminal),
       api_success_rate: getSuccessRate(apiCompleted),
-      confidence,
+      confidence: getPerformanceConfidence(events.length),
+      updated_at: getUpdatedAt(events),
     },
     facets: getFacets(events),
   };
