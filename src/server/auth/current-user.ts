@@ -2,33 +2,43 @@ import 'server-only';
 import { cookies } from 'next/headers';
 import { ACCESS_TOKEN_COOKIE_NAME } from '@/constants/auth';
 import { verifyAccessToken } from '@/lib/auth-token';
-import { findUserById } from '@/server/dal/user';
-import type { SessionUser } from '@/server/dal/require-user';
+import { isPrismaBackend } from '@/server/auth/backend';
+import { validateAccessSession } from '@/server/auth/session-service';
+import type { SessionUser } from '@/server/auth/session-user';
 
 /**
- * 将 access token 解析为数据库中的当前用户。
- * 角色和启用状态始终以数据库为准，避免旧 token 中的角色继续生效。
+ * 将 access token 解析为当前会话用户。
+ * Prisma 后端会实时核验 Session 是否仍有效、用户是否启用，并以数据库角色为准。
  */
 export async function resolveCurrentUserFromToken(
   accessToken: string | undefined
 ): Promise<SessionUser | null> {
   const result = await verifyAccessToken(accessToken);
 
-  if (!result.valid || !result.payload?.userId) {
+  if (!result.valid || !result.payload?.userId || !result.payload.sessionId) {
     return null;
   }
 
-  const user = await findUserById(result.payload.userId);
+  if (isPrismaBackend()) {
+    const user = await validateAccessSession(result.payload.userId, result.payload.sessionId);
 
-  if (!user || !user.enabled) {
-    return null;
+    if (!user) {
+      return null;
+    }
+
+    return {
+      userId: user.userId,
+      username: user.username,
+      role: user.role,
+      nickname: user.nickname,
+    };
   }
 
   return {
-    userId: user.id,
-    username: user.username,
-    role: String(user.role),
-    nickname: user.nickname,
+    userId: result.payload.userId,
+    username: result.payload.username,
+    role: result.payload.role,
+    nickname: result.payload.nickname,
   };
 }
 

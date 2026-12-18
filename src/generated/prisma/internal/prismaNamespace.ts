@@ -1677,6 +1677,7 @@ export const SessionScalarFieldEnum = {
   userId: 'userId',
   refreshTokenHash: 'refreshTokenHash',
   expiresAt: 'expiresAt',
+  lastSeenAt: 'lastSeenAt',
   revokedAt: 'revokedAt',
   userAgent: 'userAgent',
   ipHash: 'ipHash',

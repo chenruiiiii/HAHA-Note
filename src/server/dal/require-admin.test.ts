@@ -1,23 +1,28 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
-const verifyAccessTokenMock = vi.hoisted(() => vi.fn());
-const findUserByIdMock = vi.hoisted(() => vi.fn());
+const resolveCurrentUserFromTokenMock = vi.hoisted(() => vi.fn());
 
 vi.mock('server-only', () => ({}));
-vi.mock('next/headers', () => ({ cookies: vi.fn() }));
-vi.mock('@/lib/auth-token', () => ({ verifyAccessToken: verifyAccessTokenMock }));
-vi.mock('@/server/dal/user', () => ({ findUserById: findUserByIdMock }));
+vi.mock('@/server/auth/current-user', () => ({
+  resolveCurrentUserFromToken: resolveCurrentUserFromTokenMock,
+}));
 
 import { requireAdmin } from './require-admin';
 import { ForbiddenError, UnauthorizedError } from './errors';
 
-const dbAdmin = {
-  id: 'user-admin',
+const adminUser = {
+  userId: 'user-admin',
   username: 'admin',
   nickname: 'Admin',
   role: 'ADMIN',
-  passwordHash: 'hash',
-  enabled: true,
+};
+
+const regularUser = {
+  ...adminUser,
+  userId: 'user-regular',
+  username: 'regular',
+  nickname: 'Regular',
+  role: 'USER',
 };
 
 function makeRequest(token?: string) {
@@ -25,60 +30,34 @@ function makeRequest(token?: string) {
   return new Request('http://localhost/api/performance', { headers });
 }
 
-function validToken(role: string) {
-  return {
-    valid: true,
-    expired: false,
-    payload: {
-      userId: dbAdmin.id,
-      username: dbAdmin.username,
-      role,
-      nickname: dbAdmin.nickname,
-      type: 'access' as const,
-      iat: 0,
-      exp: 9999999999,
-    },
-  };
-}
-
 beforeEach(() => {
-  verifyAccessTokenMock.mockReset();
-  findUserByIdMock.mockReset();
+  resolveCurrentUserFromTokenMock.mockReset();
 });
 
 describe('requireAdmin', () => {
-  it('allows a database admin through', async () => {
-    verifyAccessTokenMock.mockResolvedValue(validToken('ADMIN'));
-    findUserByIdMock.mockResolvedValue(dbAdmin);
+  it('allows an admin resolved from the live session through', async () => {
+    resolveCurrentUserFromTokenMock.mockResolvedValue(adminUser);
 
-    await expect(requireAdmin(makeRequest('token'))).resolves.toMatchObject({ role: 'ADMIN' });
+    await expect(requireAdmin(makeRequest('token'))).resolves.toEqual(adminUser);
+    expect(resolveCurrentUserFromTokenMock).toHaveBeenCalledWith('token');
   });
 
-  it('forbids a user whose JWT claims ADMIN but database says USER', async () => {
-    verifyAccessTokenMock.mockResolvedValue(validToken('ADMIN'));
-    findUserByIdMock.mockResolvedValue({ ...dbAdmin, role: 'USER' });
+  it('forbids a regular user', async () => {
+    resolveCurrentUserFromTokenMock.mockResolvedValue(regularUser);
 
     await expect(requireAdmin(makeRequest('token'))).rejects.toBeInstanceOf(ForbiddenError);
   });
 
+  it('rejects a revoked, disabled, or missing session user', async () => {
+    resolveCurrentUserFromTokenMock.mockResolvedValue(null);
+
+    await expect(requireAdmin(makeRequest('token'))).rejects.toBeInstanceOf(UnauthorizedError);
+  });
+
   it('rejects a request with no access token cookie', async () => {
-    verifyAccessTokenMock.mockResolvedValue({ valid: false, expired: false, payload: null });
+    resolveCurrentUserFromTokenMock.mockResolvedValue(null);
 
     await expect(requireAdmin(makeRequest())).rejects.toBeInstanceOf(UnauthorizedError);
-    expect(findUserByIdMock).not.toHaveBeenCalled();
-  });
-
-  it('rejects a disabled admin', async () => {
-    verifyAccessTokenMock.mockResolvedValue(validToken('ADMIN'));
-    findUserByIdMock.mockResolvedValue({ ...dbAdmin, enabled: false });
-
-    await expect(requireAdmin(makeRequest('token'))).rejects.toBeInstanceOf(UnauthorizedError);
-  });
-
-  it('rejects when the database user no longer exists', async () => {
-    verifyAccessTokenMock.mockResolvedValue(validToken('ADMIN'));
-    findUserByIdMock.mockResolvedValue(null);
-
-    await expect(requireAdmin(makeRequest('token'))).rejects.toBeInstanceOf(UnauthorizedError);
+    expect(resolveCurrentUserFromTokenMock).toHaveBeenCalledWith(undefined);
   });
 });
