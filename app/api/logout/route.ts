@@ -2,6 +2,7 @@ import { REFRESH_TOKEN_COOKIE_NAME } from '@/constants/auth';
 import { clearAuthCookies } from '@/lib/auth-token';
 import { logoutWithPrisma } from '@/server/auth/auth-service';
 import { isPrismaBackend } from '@/server/auth/backend';
+import { clearCsrfCookie } from '@/server/http/csrf';
 import { NextRequest, NextResponse } from 'next/server';
 
 export async function POST(request: NextRequest): Promise<Response> {
@@ -18,5 +19,6 @@ export async function POST(request: NextRequest): Promise<Response> {
   });
 
   clearAuthCookies(response);
+  clearCsrfCookie(response);
   return response;
 }

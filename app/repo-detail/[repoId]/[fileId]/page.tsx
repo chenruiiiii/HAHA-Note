@@ -18,6 +18,7 @@ import { useParams } from 'next/navigation';
 import styles from './page.module.scss';
 import { useRepoDetailContext } from '@/components/layout/Repository/context';
 import { debounce } from '@/utils/debounce';
+import { withCsrfFetchInit } from '@/lib/csrf';
 
 const FileDetail = () => {
   const params = useParams();
@@ -86,22 +87,25 @@ const FileDetail = () => {
     hasFlushedDocRef.current = true;
     docDirtyRef.current = false;
 
-    void fetch(`/api/docs-detail/${docsId}`, {
-      method: 'POST',
-      credentials: 'include',
-      keepalive: true,
-      headers: {
-        'Content-Type': 'application/json',
-        Accept: 'application/json',
-      },
-      body: JSON.stringify({
-        title: titleRef.current || '新建文档',
-        content_html: contentRef.current || '',
-        repository_id: repositoryIdRef.current || repoId,
-        author: authorRef.current || '当前用户',
-        summary: summaryRef.current,
-      }),
-    });
+    void fetch(
+      `/api/docs-detail/${docsId}`,
+      withCsrfFetchInit({
+        method: 'POST',
+        credentials: 'include',
+        keepalive: true,
+        headers: {
+          'Content-Type': 'application/json',
+          Accept: 'application/json',
+        },
+        body: JSON.stringify({
+          title: titleRef.current || '新建文档',
+          content_html: contentRef.current || '',
+          repository_id: repositoryIdRef.current || repoId,
+          author: authorRef.current || '当前用户',
+          summary: summaryRef.current,
+        }),
+      })
+    );
   }, [docsId, repoId]);
 
   const flushSummaryBeforeLeave = useCallback(() => {
@@ -112,21 +116,24 @@ const FileDetail = () => {
     hasFlushedSummaryRef.current = true;
     summaryDirtyRef.current = false;
 
-    void fetch(`/api/docs-summary/${docsId}`, {
-      method: 'POST',
-      credentials: 'include',
-      keepalive: true,
-      headers: {
-        'Content-Type': 'application/json',
-      },
-      body: JSON.stringify({
-        title: titleRef.current || '新建文档',
-        content_html: contentRef.current || '',
-        repository_id: repositoryIdRef.current || repoId,
-        author: authorRef.current || '当前用户',
-        persist: true,
-      }),
-    });
+    void fetch(
+      `/api/docs-summary/${docsId}`,
+      withCsrfFetchInit({
+        method: 'POST',
+        credentials: 'include',
+        keepalive: true,
+        headers: {
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify({
+          title: titleRef.current || '新建文档',
+          content_html: contentRef.current || '',
+          repository_id: repositoryIdRef.current || repoId,
+          author: authorRef.current || '当前用户',
+          persist: true,
+        }),
+      })
+    );
   }, [docsId, repoId]);
 
   useEffect(() => {

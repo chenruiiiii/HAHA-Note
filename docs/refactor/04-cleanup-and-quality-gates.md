@@ -163,7 +163,7 @@ jobs:
 | 限流 | 登录、注册、找回密码、AI 对话、上传、性能上报 |
 | 输入校验 | 所有 API 使用 Zod；错误不返回堆栈 |
 | 环境变量 | 使用 `src/lib/env.ts` + Zod 统一校验；`.env.example` 保持完整 |
-| CSRF/同源 | Cookie 认证的非 GET 请求检查 `Origin`/`Host` 与自定义 CSRF header；webhook 使用独立签名 |
+| CSRF/同源 | 已完成（2026-12-18）：在 `proxy` 中统一校验 `Origin`/`Host`/协议及 `ha_note_csrf_token` Cookie + `x-csrf-token` 请求头；webhook 后续使用独立签名。详见 [07-security-baseline.md](./07-security-baseline.md) |
 | 会话实时校验 | access/refresh token 携带 `sessionId`，每次受保护请求校验 Session 和 User 当前状态 |
 | 可观测性 | 全链路 request id；结构化日志默认脱敏；Sentry scope 关联 request id；RUM 使用 `web-vitals` |
 | 性能可信度 | `<20` 探索性、`20–99` 低置信度、`100+` 可信；原始事件仅管理员诊断区可见 |
@@ -201,5 +201,6 @@ jobs:
 - [ ] 代码中无 `console.log`（测试/脚本例外需明确）
 - [ ] 有全局 `error.tsx` / `not-found.tsx`
 - [ ] 安全头、限流、环境变量校验到位
+- [x] Cookie 认证写请求具备全局同源与 CSRF 校验（2026-12-18，见 [07-security-baseline.md](./07-security-baseline.md)）
 - [ ] 性能上报有采样、限流与 30 天清理策略
 # 注：本文件作为计划基线，后续改造完成时同步勾选验收项。

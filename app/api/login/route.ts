@@ -7,6 +7,7 @@ import {
 } from '@/lib/auth-token';
 import { loginWithPrisma } from '@/server/auth/auth-service';
 import { isPrismaBackend } from '@/server/auth/backend';
+import { rotateCsrfCookie } from '@/server/http/csrf';
 import { AdminUser, LoginPayloadSchema } from '@/models/admin';
 import { NextResponse } from 'next/server';
 
@@ -51,6 +52,7 @@ export async function POST(request: Request): Promise<Response> {
         message: '登录成功',
       });
       setAuthCookies(response, accessToken, result.refreshToken);
+      rotateCsrfCookie(response);
       return response;
     }
 
@@ -89,6 +91,7 @@ export async function POST(request: Request): Promise<Response> {
       message: '登录成功',
     });
     setAuthCookies(response, accessToken, refreshToken);
+    rotateCsrfCookie(response);
     return response;
   } catch (error) {
     console.error('login route error', error);

@@ -1,3 +1,4 @@
+import { withCsrfFetchInit } from '@/lib/csrf';
 import { getDeviceType, getNetworkType } from './device';
 import { getCurrentRoute, normalizeRoute } from './route';
 import type { PerformanceEventName, PerformanceMetricPayload } from './types';
@@ -66,20 +67,16 @@ export function trackPerformance(
 
   const body = JSON.stringify(sanitizePayload({ ...payload, event }));
 
-  if (navigator.sendBeacon) {
-    const sent = navigator.sendBeacon(PERFORMANCE_ENDPOINT, body);
-
-    if (sent) {
-      return;
-    }
-  }
-
-  void fetch(PERFORMANCE_ENDPOINT, {
-    method: 'POST',
-    headers: {
-      'Content-Type': 'application/json',
-    },
-    body,
-    keepalive: true,
-  }).catch(() => null);
+  // sendBeacon 无法携带自定义 CSRF 请求头，改用带 keepalive 的 fetch 保持离页上报能力。
+  void fetch(
+    PERFORMANCE_ENDPOINT,
+    withCsrfFetchInit({
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+      },
+      body,
+      keepalive: true,
+    })
+  ).catch(() => null);
 }
