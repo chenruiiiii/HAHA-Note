@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto';
 import { ACCESS_TOKEN_COOKIE_NAME, REFRESH_TOKEN_COOKIE_NAME } from '@/constants/auth';
 import {
   createAccessToken,
@@ -45,7 +46,10 @@ export async function POST(request: Request): Promise<Response> {
         );
       }
 
-      const accessToken = await createAccessToken(result.user);
+      const accessToken = await createAccessToken({
+        ...result.user,
+        sessionId: result.sessionId,
+      });
       const response = NextResponse.json({
         code: 200,
         data: result.user,
@@ -80,9 +84,13 @@ export async function POST(request: Request): Promise<Response> {
       role: user.role,
       nickname: user.nickname,
     };
+    const tokenUser = {
+      ...authUser,
+      sessionId: randomUUID(),
+    };
     const [accessToken, refreshToken] = await Promise.all([
-      createAccessToken(authUser),
-      createRefreshToken(authUser),
+      createAccessToken(tokenUser),
+      createRefreshToken(tokenUser),
     ]);
 
     const response = NextResponse.json({
