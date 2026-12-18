@@ -69,6 +69,7 @@
 | [05-grilling-decisions.md](./05-grilling-decisions.md) | grill-me 对抗式审查后的最终决策、阶段切片和验收口径 | 决策基线 |
 | [06-delivery-log.md](./06-delivery-log.md) | 每个功能分支的实现、验证、合并影响与回滚记录 | 持续更新 |
 | [07-security-baseline.md](./07-security-baseline.md) | 全局同源校验、CSRF 双提交令牌与客户端接入覆盖 | P0（已完成） |
+| [08-session-binding.md](./08-session-binding.md) | 认证令牌绑定 Session、实时失效校验、5 分钟活跃时间与 proxy 补发 | P0（部分完成，待 3.6） |
 
 ## 5. 总体优先级路线图
 
