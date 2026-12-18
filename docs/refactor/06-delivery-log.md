@@ -81,3 +81,47 @@
 - OpenSpec：本地勾选 5.1、5.7、5.8、5.9；5.2、5.3、5.4、5.6、5.11 保持未完成。`openspec/` 当前被 `.gitignore` 忽略，因此任务状态仅保留在本地工作区，不进入 Git 提交。
 - 回滚说明：本功能不包含数据库结构迁移；回滚时撤销功能提交或回滚对应合并提交，随后重跑同一组质量命令。回滚后性能面板会重新对普通用户开放，生产环境如需临时止损应优先回滚 `GET /api/performance` 的鉴权改动。
 - 文档同步说明：本文件后续的文档同步提交只更新本日志，不改变可执行代码。
+
+## 2026-12-18 · `fix/csrf-same-origin`
+
+- 基线提交：`686c7a9`（= `master` = `github/master`）
+- 功能范围：OpenSpec 2.6。完成 Cookie 认证场景下的全局同源校验与 CSRF 双提交保护，覆盖 `Origin`/`Host`/协议校验及自定义 `x-csrf-token` 请求头；不包含 2.5 Session 绑定、2.7 领域错误与 request id、2.8 限流，以及 5.2 `POST /api/performance` 业务层鉴权和 5.3 遥测契约/限流。
+- 主要变更：
+  - 新增 `src/server/http/csrf.ts` 与 `src/server/http/csrf.test.ts`：生成 64 位随机令牌；安全方法放行；非安全方法校验 `Origin`、`Host`/`x-forwarded-host`、协议/`x-forwarded-proto`；常量时间比较 `ha_note_csrf_token` Cookie 与 `x-csrf-token` 请求头；Cookie 30 天、`SameSite=Lax`、生产 `Secure`、页面缺失自动签发、已有合法值不覆盖；登录轮换、登出清理。
+  - 新增 `src/lib/csrf.ts` 与 `src/lib/csrf.test.ts`：读取浏览器可读 CSRF Cookie；为 axios、原生 fetch（`withCsrfFetchInit`）和 `fetch(url/Request, init)`（`withCsrfForRequest`）统一注入请求头，保留 `Request` 的 method/headers/body。
+  - 修改 `proxy.ts` 并新增 `src/server/http/proxy.test.ts`：在鉴权与业务路由前统一校验 CSRF；失败返回 403 JSON、`Cache-Control: private, no-store`、`Pragma: no-cache`，并修复缺失/非法 Cookie；安全请求与登录页自动下发 CSRF Cookie；保留原登录鉴权重定向和 `/api/ai-models` 缓存逻辑。
+  - 修改 `app/api/login/route.ts`（Prisma 与旧后端两条成功路径均轮换令牌）与 `app/api/logout/route.ts`（登出清理令牌）。
+  - 修改 `src/lib/http.ts` 与 `src/lib/http.test.ts`：axios 请求拦截器为非安全方法注入 CSRF 头；`refreshAuthSession` 显式携带；`fetchWithAuth` 同时兼容 URL 与 `Request` 输入，并在 401 刷新重试时保留 CSRF 头。
+  - 修改 `app/repo-detail/[repoId]/[fileId]/page.tsx`：两处离页 `keepalive` 原生保存请求使用 `withCsrfFetchInit`。
+  - 修改 `src/lib/performance/track.ts`：移除无法携带自定义头的 `navigator.sendBeacon`，改为带 `keepalive` 的 `fetch` + CSRF 头。
+  - 新增 `docs/refactor/07-security-baseline.md`，并同步更新 `docs/refactor/README.md`、`02-admin-performance.md`、`03-feature-roadmap.md`、`04-cleanup-and-quality-gates.md` 中的状态与边界说明。
+- 本地验证结果（功能分支）：
+  - `pnpm lint`：通过（退出码 0）
+  - `pnpm typecheck`：通过（退出码 0）
+  - `pnpm test`：通过，21 个测试文件、140 个用例全部通过（本功能新增 4 个测试文件/扩展 2 个用例，共新增 42 个用例：服务端 17、客户端 16、代理层 7、http 2）
+  - `pnpm db:validate`：通过
+  - `pnpm build`：通过，28/28 页面生成完成，`/api/*` 与管理员、编辑器、AI 路由均可构建
+  - `git diff --check`：通过
+  - `pnpm exec openspec validate productize-haha-note --strict`：通过
+- 提交与合并：
+  - 功能提交：`7f8efe7`（`feat: enforce same-origin csrf protection`）
+  - 合入 `develop`：`87869ba`（`merge: csrf same-origin protection into develop`）
+  - 合入 `master`：`279e5f9`（`merge: csrf same-origin protection into master`）
+- 合并后验证：
+  - `develop`：重新执行 `lint`、`typecheck`、`test`、`db:validate`、`build`，全部通过；21 个测试文件、140 个用例通过；28/28 页面生成完成。
+  - `master`：重新执行同一组门禁，全部通过；21 个测试文件、140 个用例通过；28/28 页面生成完成。
+  - `git diff --exit-code develop master`：无差异。
+- 跨功能影响检查：
+  - 认证：`src/lib/http.test.ts` 6/6、`src/server/auth/session-service.test.ts` 5/5、`src/server/auth/current-user.test.ts` 6/6 全部通过；登录仍正常签发会话并轮换 CSRF Cookie，登出仍清理认证 Cookie 与 CSRF Cookie；401 刷新后仍能重试原请求。
+  - 知识库与编辑器：创建知识库走 RTK Query + `fetchWithAuth`；文档详情/摘要保存走 axios 拦截器；编辑器离页保存的两处原生 `fetch` 已显式注入 CSRF 头；相关页面全部参与构建并成功生成。
+  - AI：`src/lib/ai/*`、`AIChat/message.test.ts`、`chat-mission-cache.test.ts` 全部通过；AI 流式传输、聊天附件与消息保存继续经 `fetchWithAuth`/axios 注入 CSRF 头。
+  - 性能与管理端：`src/lib/performance/track.ts` 改用 `keepalive` fetch 后保留离页上报能力；`src/server/http/performance-route.test.ts` 4/4 通过，`/admin/performance` 构建成功；`POST /api/performance` 目前只受全局 CSRF 保护，业务层鉴权与遥测校验仍记录在 5.2/5.3。
+  - 分享与公开页面：`/public-note/[id]`、`/api/public-note/[id]` 等安全 GET 路径不受影响；全仓检索确认 11 个写 API 路由全部由 `proxy` 统一拦截，客户端写请求仅剩编辑器两处原生 fetch 与性能上报，均已显式包裹 CSRF 工具。
+  - 其他功能：`src/lib/content.test.ts`、`src/utils/singleRafScheduler.test.ts`、`scripts/migrate-core.test.ts` 等既有测试全部通过，未改动数据库 schema。
+- 远端分支已核对：
+  - `github/develop` → `87869ba`
+  - `github/master` → `279e5f9`
+  - `github/fix/csrf-same-origin` → `7f8efe7`
+- OpenSpec：本地勾选 2.6；2.5、2.7、2.8、5.2、5.3 等保持未完成。`openspec/` 当前被 `.gitignore` 忽略，因此任务状态仅保留在本地工作区，不进入 Git 提交；`openspec validate --strict` 已通过。
+- 回滚说明：本功能不包含数据库结构迁移；回滚时撤销功能提交或回滚对应合并提交，随后重跑同一组质量命令。回滚会移除所有 Cookie 认证写请求的全局 CSRF 防护，生产环境如需临时止损应优先排查反向代理头或客户端令牌注入，而不是长期关闭校验。
+- 文档同步说明：本文件后续的文档同步提交只更新本日志，不改变可执行代码。
