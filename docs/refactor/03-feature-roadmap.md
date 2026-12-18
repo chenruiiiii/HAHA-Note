@@ -8,7 +8,7 @@
 
 已存在（模型/接口/页面）：
 
-- 认证：登录、登出、刷新 Token（`/api/login`、`/api/logout`、`/api/auth/refresh`），`Session` 表含 `userAgent` / `ipHash` / `revokedAt`
+- 认证：登录、登出、刷新 Token（`/api/login`、`/api/logout`、`/api/auth/refresh`）；token 绑定 `sessionId`，Prisma 模式实时校验 Session 与用户启用状态；`Session` 表含 `userAgent` / `ipHash` / `lastSeenAt`（5 分钟节流更新）/ `revokedAt`
 - 知识库：`Repository`（含 `visibility` / `coverUrl` / `deletedAt` 字段）、`RepositoryFavorite`、`RepositoryMember`（OWNER / EDITOR / VIEWER）
 - 文档：`Document`（`content` Json / `contentHtml` / `contentText` / `summary` / `version` / `status` / `deletedAt`）、`DocumentRevision`（版本表）、`DocumentFavorite`、`DocumentShareLink`（`tokenHash` / `expiresAt` / `revokedAt`）
 - AI：`Conversation`、`Message`、`Asset`、`MessageAsset`；AI 写作/对话与流式渲染；Chat 附件上传
@@ -286,4 +286,4 @@ model Document {
 - [ ] 所有新增 API 有 Zod 校验、鉴权、同源/CSRF 校验与限流
 - [ ] P1 主旅程在桌面和 375px 下通过 Playwright
 
-> 进展（2026-12-18）：全局同源/CSRF 基线已完成（OpenSpec 2.6，见 [07-security-baseline.md](./07-security-baseline.md)）；Zod 输入校验、API 鉴权和限流仍按各功能点逐项补齐，因此“所有新增 API 有 Zod 校验、鉴权、同源/CSRF 校验与限流”保持未勾选。
+> 进展（2026-12-18）：全局同源/CSRF 基线已完成（OpenSpec 2.6，见 [07-security-baseline.md](./07-security-baseline.md)）；认证会话绑定与活跃状态已完成主体实现（OpenSpec 2.5 部分完成，见 [08-session-binding.md](./08-session-binding.md)），密码重置（3.6）与设备管理（3.7/3.8）仍待补齐。Zod 输入校验、API 鉴权和限流仍按各功能点逐项补齐，因此“所有新增 API 有 Zod 校验、鉴权、同源/CSRF 校验与限流”保持未勾选。

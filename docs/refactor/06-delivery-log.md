@@ -125,3 +125,45 @@
 - OpenSpec：本地勾选 2.6；2.5、2.7、2.8、5.2、5.3 等保持未完成。`openspec/` 当前被 `.gitignore` 忽略，因此任务状态仅保留在本地工作区，不进入 Git 提交；`openspec validate --strict` 已通过。
 - 回滚说明：本功能不包含数据库结构迁移；回滚时撤销功能提交或回滚对应合并提交，随后重跑同一组质量命令。回滚会移除所有 Cookie 认证写请求的全局 CSRF 防护，生产环境如需临时止损应优先排查反向代理头或客户端令牌注入，而不是长期关闭校验。
 - 文档同步说明：本文件后续的文档同步提交只更新本日志，不改变可执行代码。
+
+## 2026-12-18 · `fix/session-binding`
+
+- 基线提交：`809939f`（= `master` = `github/master`）
+- 功能范围：OpenSpec 2.5（部分完成）。完成 access / refresh token 的 `sessionId` 绑定、Prisma Session 实时校验、5 分钟活跃时间节流、proxy 最小化补发 access token 与失效会话失败关闭；不包含密码重置（3.6）、设备管理 API/UI（3.7/3.8）和限流（2.8）。
+- 主要变更：
+  - Schema 新增 `Session.lastSeenAt`（可空）并添加迁移 `prisma/migrations/20261218090000_add_session_last_seen_at/migration.sql`；创建/轮换 Session 时初始化或按 5 分钟窗口更新活跃时间。
+  - `src/lib/auth-token.ts` 将 `sessionId` 设为 access / refresh token 必填 payload，旧格式 token 直接拒绝；登录、刷新、proxy 补发路径均写入同一 `sessionId`。
+  - `src/server/auth/session-service.ts` 新增 `validateAccessSession`、`findAuthSessionByRefreshToken`、`revokeAllUserSessions`；实时校验 Session 归属、未撤销、未过期与 User 启用状态，活跃时间更新采用条件 `updateMany` 且失败不阻断已通过校验的请求。
+  - `src/server/auth/current-user.ts`、`src/server/dal/require-user.ts`、`src/server/dal/require-admin.ts` 统一使用实时 Session 用户与数据库角色；新增共享类型 `src/server/auth/session-user.ts`。
+  - `proxy.ts` 在 Prisma 模式下每个受保护请求实时校验 Session；access token 失效但 refresh Session 仍活跃时只补发 access token（不轮换 refresh token，避免并发刷新互相覆盖），并同时更新下游请求 Cookie 与响应 Cookie；校验失败或数据库异常时清理认证 Cookie 并跳转登录。
+  - 新增或扩展 6 个测试文件：`src/lib/auth-token.test.ts`、`src/server/auth/session-service.test.ts`、`src/server/auth/current-user.test.ts`、`src/server/dal/require-user.test.ts`、`src/server/dal/require-admin.test.ts`、`src/server/http/proxy.test.ts`。
+  - 新增 `docs/refactor/08-session-binding.md`，并同步更新 `docs/refactor/README.md` 与 `03-feature-roadmap.md`。
+- 本地验证结果（功能分支）：
+  - `pnpm lint`：通过（退出码 0）
+  - `pnpm typecheck`：通过（退出码 0）
+  - `pnpm test`：通过，23 个测试文件、173 个用例全部通过
+  - `pnpm db:validate`：通过
+  - `pnpm exec openspec validate productize-haha-note --strict`：通过
+  - `pnpm build`：通过，28/28 页面生成完成
+  - `git diff --check`：通过
+- 提交与合并：
+  - 功能提交：`6022949`（`feat: bind auth sessions and track activity`）
+  - 合入 `develop`：`3df54d6`（`merge: bind auth sessions and track activity into develop`）
+  - 合入 `master`：`2f101de`（`merge: bind auth sessions and track activity into master`）
+- 合并后验证：
+  - `develop`：重新执行 `lint`、`typecheck`、`test`、`db:validate`、`openspec validate --strict`、`build`，全部通过；23 个测试文件、173 个用例通过；28/28 页面生成完成。
+  - `master`：重新执行同一组门禁，全部通过；23 个测试文件、173 个用例通过；28/28 页面生成完成。
+  - `git diff --exit-code develop master`：无差异。
+- 跨功能影响检查：
+  - 认证：登录、登出、刷新、当前用户解析、`requireUser`、`requireAdmin`、token 与 proxy 测试全部通过；旧 token 因缺少 `sessionId` 被拒绝，登录/刷新路径已同步更新。
+  - CSRF：`proxy.ts` 保留原有 CSRF 前置校验、403 响应与 Cookie 维护逻辑；`src/server/http/proxy.test.ts` 中 CSRF 用例继续通过。
+  - 知识库、编辑器、AI 与公开分享：相关页面全部参与 `pnpm build` 并成功生成；AI、编辑器消息与公开访问路径未改动。
+  - 管理端/性能：`requireAdmin` 改为基于实时 Session 与数据库角色，非管理员、撤销会话与禁用用户均会被拒绝；性能路由测试继续通过。
+  - 数据库：`pnpm db:validate` 通过；迁移仅新增可空 `last_seen_at` 列，不修改既有字段。
+- 远端分支已核对：
+  - `github/develop` → `3df54d6`
+  - `github/master` → `2f101de`
+  - `github/fix/session-binding` → `6022949`
+- OpenSpec：2.5 暂不勾选。`revokeAllUserSessions` 已实现并有单测，但项目尚无 `/api/auth/reset-password`（OpenSpec 3.6），密码重置后旧 token 失效的验收场景尚未可测；3.7 / 3.8 设备管理仍待实现。`openspec/` 被 `.gitignore` 忽略，任务状态不进入 Git。
+- 回滚说明：本功能包含可空列迁移，回滚应用代码时无需立即删除 `last_seen_at`；回滚会恢复“Session 已撤销/用户已禁用但 token 仍有效”的风险，生产环境应优先修正数据库连接或 Cookie 传递，而不是长期回滚安全校验。
+- 文档同步说明：本文件后续的文档同步提交只更新本日志，不改变可执行代码。
