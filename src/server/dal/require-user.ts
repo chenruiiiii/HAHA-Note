@@ -1,29 +1,19 @@
 import 'server-only';
-import { verifyAccessToken } from '@/lib/auth-token';
+import { resolveCurrentUserFromToken } from '@/server/auth/current-user';
 import { readAccessTokenFromRequest } from '@/server/auth/request-user';
+import type { SessionUser } from '@/server/auth/session-user';
 import { UnauthorizedError } from './errors';
 
 export { UnauthorizedError };
-
-export interface SessionUser {
-  userId: string;
-  username: string;
-  role: string;
-  nickname: string;
-}
+export type { SessionUser };
 
 export async function requireUser(request: Request): Promise<SessionUser> {
   const token = readAccessTokenFromRequest(request);
-  const result = await verifyAccessToken(token);
+  const user = await resolveCurrentUserFromToken(token);
 
-  if (!result.valid || !result.payload?.userId) {
-    throw new UnauthorizedError();
+  if (!user) {
+    throw new UnauthorizedError('登录状态已失效，请重新登录');
   }
 
-  return {
-    userId: result.payload.userId,
-    username: result.payload.username,
-    role: result.payload.role,
-    nickname: result.payload.nickname,
-  };
+  return user;
 }

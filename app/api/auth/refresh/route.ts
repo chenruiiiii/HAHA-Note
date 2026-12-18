@@ -42,7 +42,10 @@ export async function POST(request: NextRequest): Promise<Response> {
       return failed;
     }
 
-    const accessToken = await createAccessToken(rotated.user);
+    const accessToken = await createAccessToken({
+      ...rotated.user,
+      sessionId: rotated.sessionId,
+    });
     const response = NextResponse.json({
       code: 200,
       data: rotated.user,
@@ -54,7 +57,7 @@ export async function POST(request: NextRequest): Promise<Response> {
 
   const refreshResult = await verifyRefreshToken(refreshToken);
 
-  if (!refreshResult.valid || !refreshResult.payload?.userId) {
+  if (!refreshResult.valid || !refreshResult.payload?.userId || !refreshResult.payload.sessionId) {
     const response = NextResponse.json(
       { code: 401, data: null, message: '刷新登录状态失败，请重新登录' },
       { status: 401 }
@@ -70,9 +73,13 @@ export async function POST(request: NextRequest): Promise<Response> {
     role: refreshResult.payload.role,
     nickname: refreshResult.payload.nickname,
   };
+  const tokenUser = {
+    ...authUser,
+    sessionId: refreshResult.payload.sessionId,
+  };
   const [nextAccessToken, nextRefreshToken] = await Promise.all([
-    createAccessToken(authUser),
-    createRefreshToken(authUser),
+    createAccessToken(tokenUser),
+    createRefreshToken(tokenUser),
   ]);
 
   const response = NextResponse.json({

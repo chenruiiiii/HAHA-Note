@@ -8,6 +8,7 @@ import {
 
 export interface AuthUserPayload {
   userId: string;
+  sessionId: string;
   username: string;
   role: string;
   nickname: string;
@@ -71,6 +72,27 @@ async function signTokenPayload(payload: TokenPayload) {
   return `${data}.${toBase64Url(new Uint8Array(signature))}`;
 }
 
+function isTokenPayload(value: unknown): value is TokenPayload {
+  if (!value || typeof value !== 'object') {
+    return false;
+  }
+
+  const payload = value as Partial<TokenPayload>;
+
+  return (
+    typeof payload.userId === 'string' &&
+    payload.userId.length > 0 &&
+    typeof payload.sessionId === 'string' &&
+    payload.sessionId.length > 0 &&
+    typeof payload.username === 'string' &&
+    typeof payload.role === 'string' &&
+    typeof payload.nickname === 'string' &&
+    (payload.type === 'access' || payload.type === 'refresh') &&
+    typeof payload.iat === 'number' &&
+    typeof payload.exp === 'number'
+  );
+}
+
 async function verifyToken<T extends TokenType>(
   token: string | undefined,
   expectedType: T
@@ -98,12 +120,14 @@ async function verifyToken<T extends TokenType>(
       return { valid: false, expired: false, payload: null };
     }
 
-    const payload = JSON.parse(decoder.decode(fromBase64Url(encodedPayload))) as TokenPayload;
-    const now = Math.floor(Date.now() / 1000);
+    const parsedPayload: unknown = JSON.parse(decoder.decode(fromBase64Url(encodedPayload)));
 
-    if (payload.type !== expectedType) {
+    if (!isTokenPayload(parsedPayload) || parsedPayload.type !== expectedType) {
       return { valid: false, expired: false, payload: null };
     }
+
+    const payload = parsedPayload;
+    const now = Math.floor(Date.now() / 1000);
 
     if (payload.exp <= now) {
       return {

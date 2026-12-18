@@ -45,6 +45,7 @@ export async function loginWithPrisma(
 
   return {
     user: toAuthUser(user),
+    sessionId: session.session.id,
     refreshToken: session.refreshToken,
   };
 }

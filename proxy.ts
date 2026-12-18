@@ -15,7 +15,11 @@ import {
   verifyAccessToken,
   verifyRefreshToken,
 } from '@/lib/auth-token';
-import { findAuthSessionByRefreshToken } from '@/server/auth/session-service';
+import {
+  findAuthSessionByRefreshToken,
+  validateAccessSession,
+} from '@/server/auth/session-service';
+import type { SessionUser } from '@/server/auth/session-user';
 import { ensureCsrfCookie, validateCsrfRequest } from '@/server/http/csrf';
 import { NextRequest, NextResponse } from 'next/server';
 
@@ -62,16 +66,18 @@ export async function authProxyWithLogin(request: NextRequest) {
   const accessResult = await verifyAccessToken(accessToken);
 
   if (accessResult.valid && accessResult.payload) {
-    if (isPrismaBackend || !shouldRefreshAccessToken(accessResult.payload.exp)) {
+    if (isPrismaBackend) {
+      const sessionUser = await validateProxyAccessSession(
+        accessResult.payload.userId,
+        accessResult.payload.sessionId
+      );
+
+      if (sessionUser) {
+        return NextResponse.next();
+      }
+    } else if (!shouldRefreshAccessToken(accessResult.payload.exp)) {
       return NextResponse.next();
     }
-
-    const refreshedResponse = await tryRefreshSession(request);
-    if (refreshedResponse) {
-      return refreshedResponse;
-    }
-
-    return NextResponse.next();
   }
 
   if (isPrismaBackend) {
@@ -79,18 +85,17 @@ export async function authProxyWithLogin(request: NextRequest) {
 
     if (refreshToken) {
       try {
-        const user = await findAuthSessionByRefreshToken(refreshToken);
+        const identity = await findAuthSessionByRefreshToken(refreshToken);
 
-        // session 已过期、撤销或用户被禁用时，不能仅凭 Cookie 存在就放行。
+        // Session 已过期、撤销或用户被禁用时，不能仅凭 Cookie 存在就放行。
         // 这里只补发 access token，不轮换 refresh token，避免与并发刷新互相失效。
-        if (user) {
-          const response = NextResponse.next();
-          response.cookies.set({
-            name: ACCESS_TOKEN_COOKIE_NAME,
-            value: await createAccessToken(user),
-            ...getAccessTokenCookieOptions(),
+        if (identity) {
+          const nextAccessToken = await createAccessToken({
+            ...identity.user,
+            sessionId: identity.sessionId,
           });
-          return response;
+
+          return createSessionProgressResponse(request, { accessToken: nextAccessToken });
         }
       } catch (error) {
         console.error('[auth proxy] failed to validate refresh session', error);
@@ -116,6 +121,18 @@ export const config = {
   matcher: ['/((?!_next/static|_next/image|favicon.ico|monitoring).*)'],
 };
 
+async function validateProxyAccessSession(
+  userId: string,
+  sessionId: string
+): Promise<SessionUser | null> {
+  try {
+    return await validateAccessSession(userId, sessionId);
+  } catch (error) {
+    console.error('[auth proxy] failed to validate access session', error);
+    return null;
+  }
+}
+
 async function tryRefreshSession(request: NextRequest) {
   const refreshToken = request.cookies.get(REFRESH_TOKEN_COOKIE_NAME)?.value;
 
@@ -125,36 +142,73 @@ async function tryRefreshSession(request: NextRequest) {
 
   const refreshResult = await verifyRefreshToken(refreshToken);
 
-  if (!refreshResult.valid || !refreshResult.payload?.userId) {
+  if (!refreshResult.valid || !refreshResult.payload?.userId || !refreshResult.payload.sessionId) {
     return null;
   }
 
-  const authUser = {
+  const tokenUser = {
     userId: refreshResult.payload.userId,
+    sessionId: refreshResult.payload.sessionId,
     username: refreshResult.payload.username,
     role: refreshResult.payload.role,
     nickname: refreshResult.payload.nickname,
   };
   const [nextAccessToken, nextRefreshToken] = await Promise.all([
-    createAccessToken(authUser),
-    createRefreshToken(authUser),
+    createAccessToken(tokenUser),
+    createRefreshToken(tokenUser),
   ]);
 
-  const response = NextResponse.next();
-  setAuthCookies(response, nextAccessToken, nextRefreshToken);
-  return response;
+  return createSessionProgressResponse(request, {
+    accessToken: nextAccessToken,
+    refreshToken: nextRefreshToken,
+  });
 }
 
-function setAuthCookies(response: NextResponse, accessToken: string, refreshToken: string) {
-  response.cookies.set({
-    name: ACCESS_TOKEN_COOKIE_NAME,
-    value: accessToken,
-    ...getAccessTokenCookieOptions(),
-  });
+function replaceRequestCookie(headers: Headers, name: string, value: string): void {
+  const nextCookies = (headers.get('cookie') ?? '')
+    .split(';')
+    .map((item) => item.trim())
+    .filter(Boolean)
+    .filter((item) => {
+      const separatorIndex = item.indexOf('=');
+      return separatorIndex <= 0 || item.slice(0, separatorIndex).trim() !== name;
+    });
 
-  response.cookies.set({
-    name: REFRESH_TOKEN_COOKIE_NAME,
-    value: refreshToken,
-    ...getRefreshTokenCookieOptions(),
-  });
+  nextCookies.push(`${name}=${value}`);
+  headers.set('cookie', nextCookies.join('; '));
+}
+
+function createSessionProgressResponse(
+  request: NextRequest,
+  tokens: { accessToken?: string; refreshToken?: string }
+): NextResponse {
+  const requestHeaders = new Headers(request.headers);
+
+  if (tokens.accessToken) {
+    replaceRequestCookie(requestHeaders, ACCESS_TOKEN_COOKIE_NAME, tokens.accessToken);
+  }
+
+  if (tokens.refreshToken) {
+    replaceRequestCookie(requestHeaders, REFRESH_TOKEN_COOKIE_NAME, tokens.refreshToken);
+  }
+
+  const response = NextResponse.next({ request: { headers: requestHeaders } });
+
+  if (tokens.accessToken) {
+    response.cookies.set({
+      name: ACCESS_TOKEN_COOKIE_NAME,
+      value: tokens.accessToken,
+      ...getAccessTokenCookieOptions(),
+    });
+  }
+
+  if (tokens.refreshToken) {
+    response.cookies.set({
+      name: REFRESH_TOKEN_COOKIE_NAME,
+      value: tokens.refreshToken,
+      ...getRefreshTokenCookieOptions(),
+    });
+  }
+
+  return response;
 }
