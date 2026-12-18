@@ -105,4 +105,23 @@ describe('fetchWithAuth', () => {
     expect(axios.post).not.toHaveBeenCalled();
     expect(assignMock).not.toHaveBeenCalled();
   });
+
+  it('attaches the CSRF header to state-changing requests when the cookie is present', async () => {
+    vi.stubGlobal('document', { cookie: 'ha_note_csrf_token=csrf-token-123' });
+    fetchMock.mockResolvedValue(jsonResponse(200));
+
+    await fetchWithAuth('/api/repository', { method: 'POST', body: '{}' });
+
+    const [, init] = fetchMock.mock.calls[0];
+    expect(new Headers(init.headers).get('x-csrf-token')).toBe('csrf-token-123');
+  });
+
+  it('does not attach the CSRF header to safe requests', async () => {
+    vi.stubGlobal('document', { cookie: 'ha_note_csrf_token=csrf-token-123' });
+    fetchMock.mockResolvedValue(jsonResponse(200));
+
+    await fetchWithAuth('/api/repository');
+
+    expect(fetchMock.mock.calls[0][1]).toBeUndefined();
+  });
 });

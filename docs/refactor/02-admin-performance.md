@@ -12,4 +12,5 @@
 本功能分支 `fix/admin-performance-entry` 已完成“管理员专属入口 + 管理员性能面板”（OpenSpec 5.1 / 5.7 / 5.8 / 5.9）：
 
 - 已实现：数据库实时角色校验的 `requireAdmin`、`GET /api/performance` 的 401/403 + `Cache-Control: private, no-store`、`/admin/performance` 的 SSR 守卫、侧栏 ADMIN 专属分组、管理员面板（概览指标卡、P75、预算阈值评级、样本可信度、最后更新时间、筛选、折叠诊断区、403/401/空数据独立状态）、时间窗口上限 720h、补全测试。
-- 未在本功能范围、仍未勾选：`POST /api/performance` 鉴权/CSRF/限流（5.2/5.3）、`web-vitals` 替换（5.4）、PostgreSQL 聚合 SQL（5.6）、`/api/health` 与 30 天清理任务（5.11）。后续按 OpenSpec 功能点分支继续。
+- 未在本功能范围、仍未勾选：`POST /api/performance` 的独立登录鉴权、遥测契约校验和限流（5.2/5.3）、`web-vitals` 替换（5.4）、PostgreSQL 聚合 SQL（5.6）、`/api/health` 与 30 天清理任务（5.11）。后续按 OpenSpec 功能点分支继续。
+- 2026-12-18 补充：Cookie 认证的全局同源/CSRF 保护已由 `fix/csrf-same-origin` 落地（见 [07-security-baseline.md](./07-security-baseline.md)）；但 `POST /api/performance` 仍缺业务层 `requireUser` 校验（5.2）及遥测限流/字段契约校验（5.3），因此 5.2/5.3 继续保持未勾选。

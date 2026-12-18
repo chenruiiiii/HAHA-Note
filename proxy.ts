@@ -16,17 +16,37 @@ import {
   verifyRefreshToken,
 } from '@/lib/auth-token';
 import { findAuthSessionByRefreshToken } from '@/server/auth/session-service';
+import { ensureCsrfCookie, validateCsrfRequest } from '@/server/http/csrf';
 import { NextRequest, NextResponse } from 'next/server';
 
 const AI_MODELS_CACHE_CONTROL = 'public, max-age=60, stale-while-revalidate=300';
 
 export async function proxy(request: NextRequest) {
+  const csrfResult = validateCsrfRequest(request);
+
+  if (!csrfResult.ok) {
+    const response = csrfFailureResponse();
+    ensureCsrfCookie(response, request);
+    return response;
+  }
+
   const response = await authProxyWithLogin(request);
+  ensureCsrfCookie(response, request);
 
   if (request.nextUrl.pathname === '/api/ai-models' && response.status === 200) {
     response.headers.set('Cache-Control', AI_MODELS_CACHE_CONTROL);
   }
 
+  return response;
+}
+
+function csrfFailureResponse() {
+  const response = NextResponse.json(
+    { code: 403, data: null, message: '请求校验失败，请刷新页面后重试' },
+    { status: 403 }
+  );
+  response.headers.set('Cache-Control', 'private, no-store');
+  response.headers.set('Pragma', 'no-cache');
   return response;
 }
 
