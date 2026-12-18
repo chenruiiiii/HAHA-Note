@@ -1,5 +1,6 @@
 import axios, { AxiosError, AxiosRequestConfig, InternalAxiosRequestConfig } from 'axios';
 import { getBudget, rateMetric, trackPerformance } from '@/lib/performance';
+import { getCsrfHeaderRecord, withCsrfForRequest } from '@/lib/csrf';
 import type { ResponseData } from '@/types/response';
 
 // NEXT_PUBLIC_APP_API_URL 约定为 API origin（须以 /api 结尾）。
@@ -105,6 +106,7 @@ export async function refreshAuthSession(): Promise<unknown> {
         timeout: TIME_OUT,
         headers: {
           Accept: 'application/json',
+          ...getCsrfHeaderRecord('POST'),
         },
       })
       .then((response) => {
@@ -158,17 +160,25 @@ export async function fetchWithAuth(
   options: AuthFetchOptions = {}
 ): Promise<Response> {
   const { redirectOnAuthFailure = true } = options;
+  const prepared = withCsrfForRequest(input, init);
   const retryInput =
-    typeof Request !== 'undefined' && input instanceof Request ? input.clone() : input;
+    typeof Request !== 'undefined' && prepared.input instanceof Request
+      ? prepared.input.clone()
+      : prepared.input;
+  const retryInit = prepared.init;
   const failAuth = () => {
     if (redirectOnAuthFailure) {
       redirectToLogin();
     }
   };
 
-  let response = await fetch(input, init);
+  let response = await fetch(prepared.input, prepared.init);
   const requestUrl =
-    typeof input === 'string' ? input : input instanceof URL ? input.toString() : input.url;
+    typeof prepared.input === 'string'
+      ? prepared.input
+      : prepared.input instanceof URL
+        ? prepared.input.toString()
+        : prepared.input.url;
   if (response.status !== 401 || isLoginRequest(requestUrl)) {
     return response;
   }
@@ -180,7 +190,7 @@ export async function fetchWithAuth(
     throw error;
   }
 
-  response = await fetch(retryInput, init);
+  response = await fetch(retryInput, retryInit);
   if (response.status === 401) {
     failAuth();
   }
@@ -195,6 +205,9 @@ instance.interceptors.request.use(
     // if (token) config.headers.Authorization = `Bearer ${token}`;
 
     config.headers.set('Accept', 'application/json');
+    for (const [name, value] of Object.entries(getCsrfHeaderRecord(config.method))) {
+      config.headers.set(name, value);
+    }
     if (typeof performance !== 'undefined') {
       (config as RetryableAxiosRequestConfig)._haStartedAt = performance.now();
     }

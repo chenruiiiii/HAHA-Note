@@ -1,8 +1,8 @@
 # HAHA-Note 产品化重构方案
 
 > 编写日期：2026-12-16
-> 状态：方案设计阶段，已完成 grill-me 对抗式审查，尚未开始业务代码改动
-> 适用范围：`master` 分支及后续 `codex/` 改造分支
+> 状态：方案设计已完成（含 grill-me 对抗式审查），已进入按功能分支实施阶段；进度见 [06-delivery-log.md](./06-delivery-log.md)
+> 适用范围：`master` 分支及后续 `fix/*` 功能分支
 
 ## 1. 背景与目标
 
@@ -67,6 +67,8 @@
 | [03-feature-roadmap.md](./03-feature-roadmap.md) | 对照语雀补齐上线所需功能：账号闭环、目录树、上传、搜索、版本、权限等 | P0/P1/P2 |
 | [04-cleanup-and-quality-gates.md](./04-cleanup-and-quality-gates.md) | 清理 mock/占位、修复 lint/test/typecheck、新增 CI 工作流 | P0 |
 | [05-grilling-decisions.md](./05-grilling-decisions.md) | grill-me 对抗式审查后的最终决策、阶段切片和验收口径 | 决策基线 |
+| [06-delivery-log.md](./06-delivery-log.md) | 每个功能分支的实现、验证、合并影响与回滚记录 | 持续更新 |
+| [07-security-baseline.md](./07-security-baseline.md) | 全局同源校验、CSRF 双提交令牌与客户端接入覆盖 | P0（已完成） |
 
 ## 5. 总体优先级路线图
 
